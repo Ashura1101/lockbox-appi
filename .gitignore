@@ -1,9 +1,17 @@
+# Entorno Python / build
 .env
 venv/
 __pycache__/
+*.pyc
 build/
 dist/
 *.spec
+*.db
+*.db-wal
+*.db-shm
+*.lockbox
+bridge_jwt_secret.bin
+device_identity.json
 
 # Flutter/Dart
 lockbox_mobile/.dart_tool/
@@ -27,6 +35,6 @@ lockbox_mobile/ios/Pods/
 lockbox_mobile/ios/.symlinks/
 lockbox_mobile/ios/Flutter/ephemeral/
 
-# Artefactos generados (no deben versionarse)
+# Artefactos generados
 repomix-output.xml
-repomix-output*.xml 
+repomix-output*.xml

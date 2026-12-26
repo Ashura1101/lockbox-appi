@@ -10,8 +10,8 @@ import '../services/local_database_service.dart';
 class VaultRepository {
   final LocalDatabaseService _db = LocalDatabaseService.instance;
 
-  // Reemplaza con la URL de tu API en Render
-  final String baseUrl = 'https://lockbox-appi.onrender.com/api';
+  // Puente local del PC (sin servidores externos ni nube)
+  final String baseUrl = 'http://127.0.0.1:5000/api';
 
   /// Obtiene los elementos del cofre directamente desde la BD local (rápido y offline)
   Future<List<Map<String, dynamic>>> getVaultItems() async {
@@ -19,8 +19,8 @@ class VaultRepository {
   }
 
   /// Agrega un elemento PRIMERO en SQLite local (éxito local inmediato) y
-  /// luego intenta sincronizarlo con Render en segundo plano, sin bloquear la
-  /// pantalla. Los errores de red NUNCA se re-lanzan hacia la interfaz.
+  /// luego intenta sincronizarlo con el puente local en segundo plano, sin
+  /// bloquear la pantalla. Los errores de red NUNCA se re-lanzan hacia la interfaz.
   Future<void> addVaultItem({
     required String title,
     required String username,
@@ -38,7 +38,7 @@ class VaultRepository {
       'is_synced': 0,
     });
 
-    // 2. Sincronización con Render en segundo plano (fire-and-forget).
+    // 2. Sincronización con el puente local en segundo plano (fire-and-forget).
     unawaited(_syncItemToServer(
       localId: localId,
       title: title,

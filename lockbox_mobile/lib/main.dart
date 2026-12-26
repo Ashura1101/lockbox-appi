@@ -7,27 +7,85 @@ import 'repositories/vault_repository.dart';
 import 'screens/biometric_lock_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/vault_screen.dart';
+import 'services/android_device_identity_service.dart';
 import 'services/api_service.dart';
 import 'services/biometric_service.dart';
+import 'services/e2ee_api_service.dart';
+import 'services/e2ee_client_service.dart';
+import 'services/legacy_migration_service.dart';
 import 'services/token_storage_service.dart';
+import 'theme/app_theme.dart';
+import 'theme/app_tokens.dart';
+import 'theme/theme_controller.dart';
+
+const String _defaultE2EEBaseUrl = String.fromEnvironment(
+  'LOCKBOX_API_URL',
+  defaultValue: 'http://127.0.0.1:5000',
+);
 
 void main() {
   runApp(const LockboxApp());
 }
 
-class LockboxApp extends StatelessWidget {
-  const LockboxApp({super.key});
+class LockboxApp extends StatefulWidget {
+  final E2EEClientService? e2eeClientOverride;
+
+  const LockboxApp({super.key, this.e2eeClientOverride});
+
+  @override
+  State<LockboxApp> createState() => _LockboxAppState();
+}
+
+class _LockboxAppState extends State<LockboxApp> {
+  final ThemeController _themeController = ThemeController(ThemeMode.dark);
+
+  @override
+  void dispose() {
+    _themeController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        Provider<ApiService>(
-          create: (_) => ApiService(onTokensRefreshed: (access, refresh) => TokenStorageService().saveTokens(access, refresh)),
-          dispose: (_, api) => api.dispose(),
-        ),
         Provider<TokenStorageService>(
           create: (_) => TokenStorageService(),
+        ),
+        Provider<AndroidDeviceIdentityService>(
+          create: (_) => AndroidDeviceIdentityService(),
+        ),
+        Provider<ApiService>(
+          create: (context) => ApiService(
+            onTokensRefreshed: (access, refresh) =>
+                context.read<TokenStorageService>().saveTokens(access, refresh),
+          ),
+          dispose: (_, api) => api.dispose(),
+        ),
+        Provider<E2EEApiService>(
+          create: (context) => E2EEApiService(
+            baseUrl: _defaultE2EEBaseUrl,
+            onTokensRefreshed: (access, refresh, _) =>
+                context.read<TokenStorageService>().saveTokens(access, refresh),
+          ),
+          dispose: (_, api) => api.dispose(),
+        ),
+        Provider<LegacyMigrationService>(
+          create: (context) => LegacyMigrationService(
+            api: context.read<E2EEApiService>(),
+            deviceIdentity: context.read<AndroidDeviceIdentityService>(),
+          ),
+        ),
+        Provider<E2EEClientService>(
+          create: (context) =>
+              widget.e2eeClientOverride ??
+              E2EEClientService(
+                api: context.read<E2EEApiService>(),
+                deviceIdentity: context.read<AndroidDeviceIdentityService>(),
+                tokenStorage: context.read<TokenStorageService>(),
+                migrationService: context.read<LegacyMigrationService>(),
+              ),
+          dispose: (_, client) => client.close(),
         ),
         Provider<BiometricService>(
           create: (_) => BiometricService(),
@@ -41,20 +99,23 @@ class LockboxApp extends StatelessWidget {
             tokenStorage: context.read<TokenStorageService>(),
             biometric: context.read<BiometricService>(),
             vault: context.read<VaultRepository>(),
+            e2eeClient: context.read<E2EEClientService>(),
           )..restoreSession(),
         ),
       ],
-      child: MaterialApp(
-        title: 'Lockbox',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xFF6366F1),
-            brightness: Brightness.dark,
+      child: LockboxThemeScope(
+        controller: _themeController,
+        child: ValueListenableBuilder<ThemeMode>(
+          valueListenable: _themeController,
+          builder: (context, themeMode, _) => MaterialApp(
+            title: 'Lockbox',
+            debugShowCheckedModeBanner: false,
+            theme: LockboxTheme.light(),
+            darkTheme: LockboxTheme.dark(),
+            themeMode: themeMode,
+            home: const _AuthGate(),
           ),
-          useMaterial3: true,
         ),
-        home: const _AuthGate(),
       ),
     );
   }
@@ -74,7 +135,12 @@ class _AuthGateState extends State<_AuthGate> {
   void initState() {
     super.initState();
     _lifecycleObserver = LockboxLifecycleObserver(
-      onLock: () => context.read<AuthController>().lock(),
+      onLock: () {
+        final auth = context.read<AuthController>();
+        if (!auth.isExternalFilePickerActive) {
+          auth.lock();
+        }
+      },
     );
     WidgetsBinding.instance.addObserver(_lifecycleObserver);
   }
@@ -91,15 +157,21 @@ class _AuthGateState extends State<_AuthGate> {
 
     final Widget child;
     if (!auth.isAuthenticated) {
-      child = const LoginScreen();
+      child = const LoginScreen(key: ValueKey('auth_login'));
     } else if (auth.isLocked) {
-      child = const BiometricLockScreen();
+      child = const BiometricLockScreen(key: ValueKey('auth_locked'));
     } else {
-      child = const VaultScreen();
+      child = const VaultScreen(key: ValueKey('auth_vault'));
     }
 
     return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 300),
+      duration: AppMotion.normal,
+      switchInCurve: AppMotion.curveOut,
+      switchOutCurve: AppMotion.curveInOut,
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: child,
+      ),
       child: child,
     );
   }

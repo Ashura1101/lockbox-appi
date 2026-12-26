@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_colors.dart';
+import '../theme/app_tokens.dart';
+
 /// Resultado del análisis de fortaleza de una contraseña.
 class PasswordStrength {
   final double value;
@@ -29,7 +32,8 @@ PasswordStrength evaluatePasswordStrength(String password) {
   return const PasswordStrength(1.0, 'Fuerte', Colors.green);
 }
 
-/// Barra de progreso de color que refleja la fortaleza de la contraseña.
+/// Indicador segmentado de 4 bloques con microanimación suave y alto contraste
+/// adaptado al sistema de diseño Nordic Air.
 class PasswordStrengthIndicator extends StatelessWidget {
   final String password;
 
@@ -37,24 +41,77 @@ class PasswordStrengthIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.lockboxColors;
+    final textTheme = Theme.of(context).textTheme;
     final strength = evaluatePasswordStrength(password);
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          LinearProgressIndicator(
-            value: strength.value,
-            minHeight: 6,
-            backgroundColor: Colors.white12,
-            valueColor: AlwaysStoppedAnimation<Color>(strength.color),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            strength.label,
-            style: TextStyle(color: strength.color, fontSize: 12),
-          ),
-        ],
+
+    final (activeSegments, semanticColor, icon) = switch (strength.label) {
+      'Débil' => (1, colors.danger, Icons.gpp_bad_outlined),
+      'Media' => (2, colors.warning, Icons.shield_outlined),
+      'Fuerte' => (4, colors.success, Icons.gpp_good_rounded),
+      _ => (0, colors.textTertiary, Icons.shield_outlined),
+    };
+
+    return Semantics(
+      label: 'Fortaleza de contraseña: ${strength.label}',
+      child: Padding(
+        padding: const EdgeInsets.only(top: AppSpacing.xs + 2),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: List.generate(4, (index) {
+                final isFilled = index < activeSegments;
+                return Expanded(
+                  child: AnimatedContainer(
+                    duration: AppMotion.normal,
+                    curve: AppMotion.curveOut,
+                    height: 6,
+                    margin: EdgeInsets.only(right: index < 3 ? 6 : 0),
+                    decoration: BoxDecoration(
+                      color: isFilled ? semanticColor : colors.surfaceElevated,
+                      borderRadius: AppRadius.pillAll,
+                      border: isFilled
+                          ? null
+                          : Border.all(
+                              color: colors.borderSubtle.withValues(alpha: 0.65),
+                              width: 0.6,
+                            ),
+                    ),
+                  ),
+                );
+              }),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Icon(icon, size: 15, color: semanticColor),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    strength.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.labelMedium?.copyWith(
+                      color: semanticColor,
+                    ),
+                  ),
+                ),
+                if (password.isNotEmpty) ...[
+                  const SizedBox(width: 6),
+                  Text(
+                    '${password.length} caract.',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colors.textTertiary,
+                      fontSize: 11.5,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

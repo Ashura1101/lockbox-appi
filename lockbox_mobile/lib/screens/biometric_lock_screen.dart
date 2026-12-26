@@ -2,9 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../controllers/auth_controller.dart';
+import '../services/biometric_service.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_tokens.dart';
+import '../widgets/lockbox_section_card.dart';
 
 /// Pantalla que bloquea el acceso a la bóveda hasta que el usuario se
-/// autentique con huella dactilar / Face ID o mediante su contraseña maestra (fallback).
+/// autentique con huella dactilar / Face ID o mediante su contraseña maestra.
 class BiometricLockScreen extends StatefulWidget {
   const BiometricLockScreen({super.key});
 
@@ -15,8 +19,9 @@ class BiometricLockScreen extends StatefulWidget {
 class _BiometricLockScreenState extends State<BiometricLockScreen> {
   final _passwordController = TextEditingController();
   bool _authenticating = false;
-  bool _biometricAvailable = true;
-  bool _showPasswordFallback = false;
+  bool _hardwareBiometricAvailable = true;
+  bool _canUseBiometric = false;
+  bool _showPasswordFallback = true;
   bool _obscurePassword = true;
   String? _error;
 
@@ -34,19 +39,18 @@ class _BiometricLockScreenState extends State<BiometricLockScreen> {
 
   Future<void> _initLockScreen() async {
     final auth = context.read<AuthController>();
-    final available = await auth.isBiometricAvailable();
+    final hwAvailable = await auth.isBiometricAvailable();
+    final canBiometric = await auth.canUseBiometricUnlock();
 
     if (!mounted) return;
 
     setState(() {
-      _biometricAvailable = available;
-      if (!available) {
-        // Si no hay biometría disponible, mostrar de inmediato el fallback
-        _showPasswordFallback = true;
-      }
+      _hardwareBiometricAvailable = hwAvailable;
+      _canUseBiometric = canBiometric;
+      _showPasswordFallback = !canBiometric;
     });
 
-    if (available) {
+    if (canBiometric) {
       _unlockBiometric();
     }
   }
@@ -58,26 +62,26 @@ class _BiometricLockScreenState extends State<BiometricLockScreen> {
     });
 
     final auth = context.read<AuthController>();
-    bool ok = false;
+    BiometricAuthResult result = BiometricAuthResult.canceledOrFailed;
     try {
-      ok = await auth.unlock();
+      result = await auth.unlockWithResult();
     } catch (_) {
-      ok = false;
+      result = BiometricAuthResult.canceledOrFailed;
     }
 
     if (mounted) {
       setState(() {
         _authenticating = false;
-        if (!ok) {
-          _error = 'Autenticación biométrica no completada.';
+        if (result != BiometricAuthResult.authenticated) {
+          _error = biometricResultMessage(result);
         }
       });
     }
   }
 
   Future<void> _unlockWithPassword() async {
-    final password = _passwordController.text.trim();
-    if (password.isEmpty) {
+    final password = _passwordController.text;
+    if (password.trim().isEmpty) {
       setState(() {
         _error = 'Por favor ingresa tu contraseña maestra.';
       });
@@ -97,178 +101,221 @@ class _BiometricLockScreenState extends State<BiometricLockScreen> {
         _authenticating = false;
         if (!ok) {
           if (!auth.isAuthenticated) {
-            _error = 'Demasiados intentos fallidos. Sesión cerrada por seguridad.';
+            _error =
+                'Demasiados intentos fallidos. Sesión cerrada por seguridad.';
           } else {
             final remaining = auth.remainingUnlockAttempts;
             final penalty = auth.failedUnlockAttempts >= 3
                 ? ' (demora de seguridad aplicada)'
                 : '';
-            _error = 'Contraseña maestra incorrecta. Intentos restantes: $remaining$penalty.';
+            _error =
+                'Contraseña maestra incorrecta. Intentos restantes: $remaining$penalty.';
           }
         }
       });
     }
   }
 
+  String _subtitleForState(AuthController auth) {
+    if (_canUseBiometric && !_showPasswordFallback) {
+      return 'Autentícate con tu huella o Face ID para desbloquear tu bóveda.';
+    }
+    if (auth.isE2EE) {
+      return 'Ingresa tu contraseña maestra para desbloquear tu bóveda E2EE.';
+    }
+    if (!_hardwareBiometricAvailable) {
+      return 'La biometría no está disponible en este dispositivo.\nIngresa tu contraseña maestra para continuar.';
+    }
+    return 'Ingresa tu contraseña maestra para desbloquear tu bóveda.';
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final textTheme = theme.textTheme;
+    final colors = context.lockboxColors;
+    final auth = context.watch<AuthController>();
 
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  _showPasswordFallback ? Icons.lock_outline : Icons.fingerprint,
-                  size: 80,
-                  color: const Color(0xFF6366F1),
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  'Bóveda bloqueada',
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  !_biometricAvailable
-                      ? 'La biometría no está disponible en este dispositivo.\nIngresa tu contraseña maestra para continuar.'
-                      : _showPasswordFallback
-                          ? 'Ingresa tu contraseña maestra para desbloquear tu bóveda.'
-                          : 'Autentícate con tu huella o Face ID para continuar.',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.grey, height: 1.4),
-                ),
-                if (_error != null) ...[
-                  const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: Colors.red.withOpacity(0.12),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.red.withOpacity(0.3)),
+      body: NordicAtmosphericBackdrop(
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.xl,
+                vertical: AppSpacing.lg,
+              ),
+              child: ConstrainedBox(
+                constraints:
+                    const BoxConstraints(maxWidth: AppSizes.maxFormWidth),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    LockboxBrandMark(
+                      icon: _showPasswordFallback
+                          ? Icons.lock_outline_rounded
+                          : Icons.fingerprint_rounded,
+                      size: 88,
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.error_outline, color: Colors.red, size: 20),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            _error!,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(color: Colors.redAccent, fontSize: 13),
+                    const SizedBox(height: AppSpacing.lg),
+                    Text(
+                      'Bóveda bloqueada',
+                      style: textTheme.headlineSmall,
+                    ),
+                    if (auth.username != null && auth.username!.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.sm,
+                          vertical: AppSpacing.xxs,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colors.surfaceCard,
+                          borderRadius: AppRadius.pillAll,
+                          border: Border.all(color: colors.borderSubtle),
+                        ),
+                        child: Text(
+                          auth.username!,
+                          style: textTheme.labelMedium,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      _subtitleForState(auth),
+                      textAlign: TextAlign.center,
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    LockboxSectionCard(
+                      padding: const EdgeInsets.all(AppSpacing.lg),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          AnimatedSize(
+                            duration: AppMotion.fast,
+                            curve: AppMotion.curveOut,
+                            child: _error != null
+                                ? Padding(
+                                    padding: const EdgeInsets.only(
+                                      bottom: AppSpacing.md,
+                                    ),
+                                    child: LockboxAlertBanner(message: _error!),
+                                  )
+                                : const SizedBox.shrink(),
                           ),
-                        ),
-                      ],
+                          if (_showPasswordFallback) ...[
+                            TextField(
+                              controller: _passwordController,
+                              obscureText: _obscurePassword,
+                              enabled: !_authenticating,
+                              onSubmitted: (_) => _unlockWithPassword(),
+                              decoration: InputDecoration(
+                                labelText: 'Contraseña maestra',
+                                prefixIcon: const Icon(Icons.password_rounded),
+                                suffixIcon: IconButton(
+                                  tooltip: _obscurePassword
+                                      ? 'Mostrar contraseña'
+                                      : 'Ocultar contraseña',
+                                  icon: Icon(
+                                    _obscurePassword
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
+                                  ),
+                                  onPressed: () {
+                                    setState(() {
+                                      _obscurePassword = !_obscurePassword;
+                                    });
+                                  },
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            SizedBox(
+                              width: double.infinity,
+                              child: FilledButton.icon(
+                                onPressed: _authenticating
+                                    ? null
+                                    : _unlockWithPassword,
+                                icon: _authenticating
+                                    ? SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: colors.onBrandPrimary,
+                                        ),
+                                      )
+                                    : const Icon(Icons.lock_open_rounded),
+                                label: const Text('Desbloquear bóveda'),
+                              ),
+                            ),
+                          ] else ...[
+                            SizedBox(
+                              width: double.infinity,
+                              child: FilledButton.icon(
+                                onPressed:
+                                    _authenticating ? null : _unlockBiometric,
+                                icon: _authenticating
+                                    ? SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: colors.onBrandPrimary,
+                                        ),
+                                      )
+                                    : const Icon(Icons.fingerprint_rounded),
+                                label: const Text('Desbloquear con biometría'),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
-                  ),
-                ],
-                const SizedBox(height: 28),
-
-                if (_showPasswordFallback) ...[
-                  TextField(
-                    controller: _passwordController,
-                    obscureText: _obscurePassword,
-                    enabled: !_authenticating,
-                    onSubmitted: (_) => _unlockWithPassword(),
-                    decoration: InputDecoration(
-                      labelText: 'Contraseña maestra',
-                      prefixIcon: const Icon(Icons.password),
-                      suffixIcon: IconButton(
+                    if (_canUseBiometric) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      TextButton.icon(
+                        onPressed: _authenticating
+                            ? null
+                            : () {
+                                setState(() {
+                                  _showPasswordFallback =
+                                      !_showPasswordFallback;
+                                  _error = null;
+                                });
+                              },
                         icon: Icon(
-                          _obscurePassword ? Icons.visibility : Icons.visibility_off,
+                          _showPasswordFallback
+                              ? Icons.fingerprint_rounded
+                              : Icons.key_rounded,
+                          size: 18,
                         ),
-                        onPressed: () {
-                          setState(() {
-                            _obscurePassword = !_obscurePassword;
-                          });
-                        },
+                        label: Text(
+                          _showPasswordFallback
+                              ? 'Usar autenticación biométrica'
+                              : 'Usar contraseña maestra',
+                        ),
                       ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
+                    ],
+                    const SizedBox(height: AppSpacing.xs),
+                    TextButton(
+                      onPressed: _authenticating
+                          ? null
+                          : () => context.read<AuthController>().logout(),
+                      child: Text(
+                        'Cerrar sesión',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colors.textTertiary,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 20),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed: _authenticating ? null : _unlockWithPassword,
-                      icon: _authenticating
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Icon(Icons.lock_open),
-                      label: const Text('Desbloquear bóveda'),
-                    ),
-                  ),
-                ] else ...[
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed: _authenticating ? null : _unlockBiometric,
-                      icon: _authenticating
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Icon(Icons.fingerprint),
-                      label: const Text('Desbloquear con biometría'),
-                    ),
-                  ),
-                ],
-
-                const SizedBox(height: 16),
-
-                // Alternar entre biometría y contraseña maestra si ambas son posibles
-                if (_biometricAvailable) ...[
-                  TextButton.icon(
-                    onPressed: _authenticating
-                        ? null
-                        : () {
-                            setState(() {
-                              _showPasswordFallback = !_showPasswordFallback;
-                              _error = null;
-                            });
-                          },
-                    icon: Icon(
-                      _showPasswordFallback ? Icons.fingerprint : Icons.key,
-                      size: 18,
-                    ),
-                    label: Text(
-                      _showPasswordFallback
-                          ? 'Usar autenticación biométrica'
-                          : 'Usar contraseña maestra',
-                    ),
-                  ),
-                ],
-
-                const SizedBox(height: 12),
-                TextButton(
-                  onPressed: _authenticating
-                      ? null
-                      : () => context.read<AuthController>().logout(),
-                  child: const Text(
-                    'Cerrar sesión',
-                    style: TextStyle(color: Colors.grey),
-                  ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),

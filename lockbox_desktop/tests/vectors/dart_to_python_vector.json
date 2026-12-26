@@ -1,0 +1,21 @@
+{
+  "generator": "Dart package:cryptography",
+  "usuario_id": "c8d7e6f5-b4a3-2109-8765-fedcba098765",
+  "item_id": "11223344-5566-7788-99aa-bbccddeeff00",
+  "version": 2,
+  "vek_hex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+  "kek_hex": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+  "rkek_hex": "4142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60",
+  "wrap_nonce_hex": "5152535455565758595a5b5c",
+  "wrapped_master_hex": "082ada3631c72b3d3d8b49b7422493459d4d402000469c9d5768ad234dc7b6e7f7114c1a6db8ef9e7fad0967e7ed131f",
+  "wrapped_recovery_hex": "37c34316acf9da184016aafd7a448ad139728e4aebbd8583cdd66704eb7081aa9c76513f428b0f6c9fcfaf4a4dc3fb90",
+  "record_nonce_hex": "6162636465666768696a6b6c",
+  "record_ciphertext_hex": "87c0df9f6dde981b5ef2e982110986849eee49ae814da020d42318c2879c1404360072e24cc3060fd143ba4cdba56f1442c0d6d1b7c1777356451dfeceaa51eadc365ad8eeb8d284965823c67ccdf4392e433fb268606e8fd969056ee286c1c7fa18706239f765ca0f7696c50b9ab6b30c0e895f9e2a06c45fd8925d0ef5420b45fae4f0f0ea1c4699d21dc0c45a30e0b178e8770e18f93cc64131192c8dca28515c85e7fcf6c589a0e3f237e850882e469196bd5815bdb63aba5a286da1448f296d2bfb3c1b2a757f7400d824e63b5ad76cd112df49360282f502d66c2f5d1b7df3ad49542a747e49185dd8a5021c7c77154c1f022dc3b36e02a71380205067daa2a840fcd964e42a151d30c91bdd24",
+  "expected_record": {
+    "sitio_web": "https://flutter.dev",
+    "login_user": "dart_master",
+    "password": "DartGeneratedPassword#2026!",
+    "categoria": "Frameworks",
+    "notas": "Credencial generada 100% en Dart para verificacion en Python"
+  }
+}

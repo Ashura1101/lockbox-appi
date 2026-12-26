@@ -5,6 +5,7 @@ class Credential {
   final String loginUser;
   final String password;
   final String? categoria;
+  final String? notas;
 
   const Credential({
     required this.id,
@@ -12,6 +13,7 @@ class Credential {
     required this.loginUser,
     required this.password,
     this.categoria,
+    this.notas,
   });
 
   factory Credential.fromJson(Map<String, dynamic> json) {
@@ -21,6 +23,7 @@ class Credential {
       loginUser: json['login_user'] as String? ?? '',
       password: json['password'] as String? ?? '',
       categoria: json['categoria'] as String?,
+      notas: json['notas'] as String?,
     );
   }
 
@@ -31,7 +34,26 @@ class Credential {
       'login_user': loginUser,
       'password': password,
       'categoria': categoria,
+      'notas': notas,
     };
+  }
+
+  Credential copyWith({
+    String? id,
+    String? sitioWeb,
+    String? loginUser,
+    String? password,
+    String? categoria,
+    String? notas,
+  }) {
+    return Credential(
+      id: id ?? this.id,
+      sitioWeb: sitioWeb ?? this.sitioWeb,
+      loginUser: loginUser ?? this.loginUser,
+      password: password ?? this.password,
+      categoria: categoria ?? this.categoria,
+      notas: notas ?? this.notas,
+    );
   }
 
   @override
@@ -43,8 +65,9 @@ class Credential {
           sitioWeb == other.sitioWeb &&
           loginUser == other.loginUser &&
           password == other.password &&
-          categoria == other.categoria;
+          categoria == other.categoria &&
+          notas == other.notas;
 
   @override
-  int get hashCode => Object.hash(id, sitioWeb, loginUser, password, categoria);
+  int get hashCode => Object.hash(id, sitioWeb, loginUser, password, categoria, notas);
 }

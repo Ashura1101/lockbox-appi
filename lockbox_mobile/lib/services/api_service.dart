@@ -5,10 +5,10 @@ import '../models/auth_session.dart';
 import '../models/category.dart';
 import '../models/credential.dart';
 
-/// Cliente HTTP que consume el backend de Lockbox desplegado en Render.
+/// Cliente HTTP heredado que consume el puente local de Lockbox (127.0.0.1).
 /// Inyecta automáticamente el token JWT y rota el refresh token ante un 401.
 class ApiService {
-  static const String _baseUrl = 'https://lockbox-appi.onrender.com/api';
+  static const String _baseUrl = 'http://127.0.0.1:5000/api';
 
   final http.Client _client;
   String? _accessToken;

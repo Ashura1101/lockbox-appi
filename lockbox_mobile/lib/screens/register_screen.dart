@@ -3,9 +3,13 @@ import 'package:provider/provider.dart';
 
 import '../controllers/auth_controller.dart';
 import '../core/error_messages.dart';
-import 'login_screen.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_tokens.dart';
+import '../widgets/lockbox_section_card.dart';
+import '../widgets/password_strength.dart';
+import '../widgets/recovery_key_card.dart';
 
-/// Pantalla de registro de un nuevo usuario.
+/// Pantalla de registro de una nueva cuenta Zero-Knowledge E2EE.
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
 
@@ -18,11 +22,29 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _passwordController = TextEditingController();
   final _confirmController = TextEditingController();
   bool _isLoading = false;
+  bool _confirmedBackup = false;
+  bool _obscurePassword = true;
+  bool _obscureConfirm = true;
   String? _error;
   String? _recoveryKey;
 
   @override
+  void initState() {
+    super.initState();
+    _passwordController.addListener(_onPasswordChanged);
+    final pending = context.read<AuthController>().pendingRecoveryKeyBackup;
+    if (pending != null && pending.isNotEmpty) {
+      _recoveryKey = pending;
+    }
+  }
+
+  void _onPasswordChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    _passwordController.removeListener(_onPasswordChanged);
     _usernameController.dispose();
     _passwordController.dispose();
     _confirmController.dispose();
@@ -42,7 +64,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
       return;
     }
     if (password.length < 8) {
-      setState(() => _error = 'La contraseña maestra debe tener al menos 8 caracteres.');
+      setState(
+        () => _error =
+            'La contraseña maestra debe tener al menos 8 caracteres.',
+      );
       return;
     }
     if (password != confirm) {
@@ -56,127 +81,195 @@ class _RegisterScreenState extends State<RegisterScreen> {
         username: username,
         masterPassword: password,
       );
-      setState(() => _recoveryKey = recoveryKey);
+      if (mounted) {
+        setState(() {
+          _recoveryKey = recoveryKey;
+          _confirmedBackup = false;
+        });
+      }
     } catch (e) {
-      setState(() => _error = mensajeDeError(e, accion: 'crear la cuenta'));
+      if (mounted) {
+        setState(() => _error = mensajeDeError(e, accion: 'crear la cuenta'));
+      }
     } finally {
-      setState(() => _isLoading = false);
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
+  Future<void> _finishRegistration() async {
+    final auth = context.read<AuthController>();
+    await auth.completeRegistrationAfterBackup(enterVaultDirectly: true);
+    if (!mounted) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Registrarse')),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 400),
-            child: _recoveryKey != null
-                ? _RecoveryKeyView(
-                    recoveryKey: _recoveryKey!,
-                    onContinue: () => Navigator.of(context).pushReplacement(
-                      MaterialPageRoute(builder: (_) => const LoginScreen()),
-                    ),
-                  )
-                : Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.person_add, size: 64, color: Color(0xFF6366F1)),
-                      const SizedBox(height: 24),
-                      TextField(
-                        controller: _usernameController,
-                        decoration: const InputDecoration(
-                          labelText: 'Nombre de usuario',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      TextField(
-                        controller: _passwordController,
-                        obscureText: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Contraseña maestra',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      TextField(
-                        controller: _confirmController,
-                        obscureText: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Confirmar contraseña',
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
-                      if (_error != null) ...[
-                        const SizedBox(height: 16),
-                        Text(_error!, style: const TextStyle(color: Colors.red)),
-                      ],
-                      const SizedBox(height: 20),
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton(
-                          onPressed: _isLoading ? null : _submit,
-                          child: _isLoading
-                              ? const CircularProgressIndicator()
-                              : const Text('Crear cuenta'),
-                        ),
-                      ),
-                    ],
+    final colors = context.lockboxColors;
+    final textTheme = Theme.of(context).textTheme;
+    final mustConfirmBackup = _recoveryKey != null && !_confirmedBackup;
+
+    return PopScope(
+      canPop: !mustConfirmBackup,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Registrarse (E2EE)'),
+          automaticallyImplyLeading: !mustConfirmBackup,
+        ),
+        body: NordicAtmosphericBackdrop(
+          child: SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(AppSpacing.xl),
+                child: ConstrainedBox(
+                  constraints:
+                      const BoxConstraints(maxWidth: AppSizes.maxFormWidth),
+                  child: AnimatedSwitcher(
+                    duration: AppMotion.normal,
+                    child: _recoveryKey != null
+                        ? RecoveryKeyBackupView(
+                            key: const ValueKey('recovery_step'),
+                            title: '¡Cuenta E2EE creada!',
+                            recoveryKey: _recoveryKey!,
+                            confirmed: _confirmedBackup,
+                            checkboxLabel:
+                                'Confirmo que guardé mi Clave de Recuperación en un lugar seguro',
+                            onConfirmedChanged: (v) =>
+                                setState(() => _confirmedBackup = v),
+                            onContinue: _finishRegistration,
+                          )
+                        : Column(
+                            key: const ValueKey('form_step'),
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const LockboxBrandMark(
+                                icon: Icons.person_add_alt_1_rounded,
+                                size: 76,
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              Text(
+                                'Tus claves se generan únicamente en este dispositivo. Nadie más puede leer tu bóveda.',
+                                textAlign: TextAlign.center,
+                                style: textTheme.bodyMedium?.copyWith(
+                                  color: colors.textSecondary,
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.lg),
+                              LockboxSectionCard(
+                                padding: const EdgeInsets.all(AppSpacing.lg),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    TextField(
+                                      controller: _usernameController,
+                                      textInputAction: TextInputAction.next,
+                                      autocorrect: false,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Nombre de usuario',
+                                        prefixIcon:
+                                            Icon(Icons.person_outline_rounded),
+                                      ),
+                                    ),
+                                    const SizedBox(height: AppSpacing.md),
+                                    TextField(
+                                      controller: _passwordController,
+                                      obscureText: _obscurePassword,
+                                      textInputAction: TextInputAction.next,
+                                      decoration: InputDecoration(
+                                        labelText: 'Contraseña maestra',
+                                        prefixIcon:
+                                            const Icon(Icons.key_rounded),
+                                        suffixIcon: IconButton(
+                                          tooltip: _obscurePassword
+                                              ? 'Mostrar contraseña'
+                                              : 'Ocultar contraseña',
+                                          icon: Icon(
+                                            _obscurePassword
+                                                ? Icons.visibility_outlined
+                                                : Icons.visibility_off_outlined,
+                                          ),
+                                          onPressed: () => setState(
+                                            () => _obscurePassword =
+                                                !_obscurePassword,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    PasswordStrengthIndicator(
+                                      password: _passwordController.text,
+                                    ),
+                                    const SizedBox(height: AppSpacing.md),
+                                    TextField(
+                                      controller: _confirmController,
+                                      obscureText: _obscureConfirm,
+                                      textInputAction: TextInputAction.done,
+                                      onSubmitted: (_) {
+                                        if (!_isLoading) _submit();
+                                      },
+                                      decoration: InputDecoration(
+                                        labelText: 'Confirmar contraseña',
+                                        prefixIcon: const Icon(
+                                          Icons.verified_outlined,
+                                        ),
+                                        suffixIcon: IconButton(
+                                          tooltip: _obscureConfirm
+                                              ? 'Mostrar confirmación'
+                                              : 'Ocultar confirmación',
+                                          icon: Icon(
+                                            _obscureConfirm
+                                                ? Icons.visibility_outlined
+                                                : Icons.visibility_off_outlined,
+                                          ),
+                                          onPressed: () => setState(
+                                            () => _obscureConfirm =
+                                                !_obscureConfirm,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    AnimatedSize(
+                                      duration: AppMotion.fast,
+                                      child: _error != null
+                                          ? Padding(
+                                              padding: const EdgeInsets.only(
+                                                top: AppSpacing.md,
+                                              ),
+                                              child: LockboxAlertBanner(
+                                                message: _error!,
+                                              ),
+                                            )
+                                          : const SizedBox.shrink(),
+                                    ),
+                                    const SizedBox(height: AppSpacing.lg),
+                                    SizedBox(
+                                      width: double.infinity,
+                                      child: FilledButton(
+                                        onPressed: _isLoading ? null : _submit,
+                                        child: _isLoading
+                                            ? SizedBox(
+                                                width: 22,
+                                                height: 22,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                  strokeWidth: 2.2,
+                                                  color: colors.onBrandPrimary,
+                                                ),
+                                              )
+                                            : const Text('Crear cuenta E2EE'),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                   ),
+                ),
+              ),
+            ),
           ),
         ),
       ),
-    );
-  }
-}
-
-class _RecoveryKeyView extends StatelessWidget {
-  final String recoveryKey;
-  final VoidCallback onContinue;
-
-  const _RecoveryKeyView({required this.recoveryKey, required this.onContinue});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Icon(Icons.check_circle, size: 64, color: Color(0xFF2ECC71)),
-        const SizedBox(height: 24),
-        Text('¡Cuenta creada!', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 16),
-        const Text(
-          'Tu Clave de Recuperación es:',
-          style: TextStyle(color: Colors.grey),
-        ),
-        const SizedBox(height: 12),
-        SelectableText(
-          recoveryKey,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-            fontFamily: 'monospace',
-          ),
-        ),
-        const SizedBox(height: 16),
-        const Text(
-          'Guárdala en un lugar seguro. No podrás volver a verla.',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: Colors.orange),
-        ),
-        const SizedBox(height: 24),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton(
-            onPressed: onContinue,
-            child: const Text('Ir a iniciar sesión'),
-          ),
-        ),
-      ],
     );
   }
 }

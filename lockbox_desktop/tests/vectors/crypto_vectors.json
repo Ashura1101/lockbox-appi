@@ -1,0 +1,53 @@
+{
+  "argon2id": {
+    "password": "TestPassword123!@#",
+    "salt_hex": "000102030405060708090a0b0c0d0e0f",
+    "profile_a": {
+      "memory_cost": 19456,
+      "time_cost": 2,
+      "parallelism": 1,
+      "output_hex": "9392bd154bec064cd7aca864d59ff6dd020fafa91450b5339ba373cca5af6054"
+    },
+    "profile_b": {
+      "memory_cost": 32768,
+      "time_cost": 3,
+      "parallelism": 1,
+      "output_hex": "b0f66f7df25333adeefdaabde75716c2d765fafe8933bc192c1f388359560cf4"
+    }
+  },
+  "hkdf": {
+    "master_secret_hex": "9392bd154bec064cd7aca864d59ff6dd020fafa91450b5339ba373cca5af6054",
+    "kek_hex": "d6877d38eb3957d319168a96ea04755535f24677102889831bfcf673bd36315b",
+    "auth_seed_hex": "34625cc580d2b3ea3e3594799013bf41958e6d6252c522a90ae1845f8d7cfaea",
+    "recovery_key_hex": "0a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20212223242526272829",
+    "rkek_hex": "b4204f9c6f136012f0db6e0938aa7fc14ca79e8457086f3b16fc863121ebefbc"
+  },
+  "ed25519": {
+    "auth_seed_hex": "34625cc580d2b3ea3e3594799013bf41958e6d6252c522a90ae1845f8d7cfaea",
+    "public_key_hex": "d17d6da44009be1c0f6b01b3f0ae5b018feb7569e9a1276a68ca653463916625",
+    "message_utf8": "lockbox:login:v1:challenge-sample-message",
+    "signature_hex": "43741ca4aadb3b5448171e79f82aae860a0e704afd03fcdbf70ce0a2f8259ce3f33c97f741d1655ed9da1786d0d9311e559024c5fd66f19005139faf42dd9b0c"
+  },
+  "key_wrapping": {
+    "usuario_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "vek_hex": "1415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f30313233",
+    "nonce_hex": "0102030405060708090a0b0c",
+    "wrapped_master_hex": "25aac704ce25cef47826a9fede90cf25e074e54b15b335137405002a74ce0d7d837141ac8cdd0c95f5dd09b1f21877cd",
+    "wrapped_recovery_hex": "4e1f8320bf5d957842dc43d8438b7d38ac6755c30dad8c2ef28c44a4ee113dfb65b80f10e396d4db26d3e4aed7c08e9b"
+  },
+  "record_encryption": {
+    "record": {
+      "sitio_web": "https://github.com",
+      "login_user": "yefer_dev",
+      "password": "VaultSecretPassword2026!",
+      "categoria": "Desarrollo",
+      "notas": "Credencial de prueba para E2EE cross-platform"
+    },
+    "usuario_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "item_id": "98765432-abcd-ef01-2345-6789abcdef01",
+    "version": 1,
+    "nonce_hex": "05060708090a0b0c0d0e0f10",
+    "fixed_pad_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243444546474849",
+    "ciphertext_hex": "905e1c04ab088c868cfcab57f17c7f8b1cdf303bdded400cdcaa56e5159df7af4788b0c5960d1c6d5dd80010b85a14a6f46d9a9bd7f3a9fb1ad9d328997c02c2489151db7af41493337dfcc48681c21c9b10ab1999e232741b4ed8eb13073161551b6c8e88bd026651f5dd81e91d11bda7db63e9d725491714480988b2b204ff0ddf7c14aa2f1bac4222482e4c0c430aad1e45aa54e3093dd520f7885f5141a4bea19d6ea012dfca90552411a5775fdc63f324f9727aaf9d16a42ec3352caa7e31d21512ccd0ab200523c62f4a573fc380e1def1deff82e2a08eecf530b7a9aa2043808877a6d18b3196b45fa6f8d2e7eff43ab2572168f4eae429a5c0d6559859f979cc2ca285d3693f218a81f057c9"
+  }
+}
