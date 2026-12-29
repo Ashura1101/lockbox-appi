@@ -14,7 +14,7 @@ abstract final class AppBreakpoints {
   static const double detailMaxWidth = 640;
 }
 
-/// Tokens de espaciado de Lockbox ("Nordic Air").
+/// Tokens de espaciado de Lockbox ("Kinetic Vault").
 abstract final class AppSpacing {
   static const double xxs = 4;
   static const double xs = 8;
@@ -26,12 +26,13 @@ abstract final class AppSpacing {
   static const double xxxl = 40;
 }
 
-/// Tokens de radios amplios y suaves de Nordic Air.
+/// Tokens de radios de Kinetic Vault:
+/// tarjetas `18px`, botones CTA e inputs `14px`, acciones rápidas y dock `999px`.
 abstract final class AppRadius {
-  static const double sm = 12;
-  static const double md = 16;
-  static const double lg = 20;
-  static const double xl = 24;
+  static const double sm = 10;
+  static const double md = 14;
+  static const double lg = 18;
+  static const double xl = 22;
   static const double xxl = 28;
   static const double pill = 999;
 
@@ -61,16 +62,17 @@ abstract final class AppSizes {
   static const double maxFormWidth = 440;
   static const double avatarMd = 44;
   static const double avatarLg = 54;
+  static const double quickActionButton = 50;
 }
 
-/// Sombras atmosféricas muy sutiles (aplicadas solo en modo claro; en modo
-/// oscuro la elevación se expresa por profundidad tonal y borde fino).
+/// Sombras muy sutiles (aplicadas solo en modo claro; en modo oscuro la
+/// elevación se expresa por profundidad tonal y borde hairline de 1px).
 abstract final class AppShadows {
   static const List<BoxShadow> lightCard = [
     BoxShadow(
-      color: Color(0x0A0F1B26),
-      blurRadius: 10,
-      offset: Offset(0, 3),
+      color: Color(0x080B0D12),
+      blurRadius: 8,
+      offset: Offset(0, 2),
     ),
   ];
 

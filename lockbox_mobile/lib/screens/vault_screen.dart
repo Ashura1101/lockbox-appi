@@ -13,14 +13,17 @@ import '../theme/app_colors.dart';
 import '../theme/app_tokens.dart';
 import '../theme/theme_controller.dart';
 import '../widgets/animated_copy_button.dart';
+import '../widgets/kinetic_vault_widgets.dart';
 import '../widgets/lockbox_section_card.dart';
+import '../widgets/password_strength.dart';
 import '../widgets/service_avatar.dart';
 import '../widgets/vault_empty_state.dart';
 import 'add_credential_screen.dart';
 import 'credential_detail_screen.dart';
+import 'password_generator_dialog.dart';
 
 /// Pantalla principal que muestra la bóveda de credenciales E2EE
-/// con diseño "Nordic Air" (Material 3, adaptativo, oscuro + claro).
+/// con diseño "Kinetic Vault" (Revolut × Linear Mobile, oscuro + claro).
 class VaultScreen extends StatefulWidget {
   final BackupFilePlatformService backupFileService;
 
@@ -38,12 +41,15 @@ class _VaultScreenState extends State<VaultScreen> {
   final _searchController = TextEditingController();
   String _query = '';
   String _categoriaSeleccionada = 'Todas';
+  bool _soloPorMejorar = false;
   bool _biometricHardwareAvailable = false;
+  int _activeTabIndex = 0;
   final Set<String> _eliminando = <String>{};
 
   List<Credential>? _cachedSource;
   String _cachedQuery = '';
   String _cachedCategory = 'Todas';
+  bool _cachedSoloPorMejorar = false;
   List<Credential> _cachedFiltered = const [];
 
   @override
@@ -69,30 +75,38 @@ class _VaultScreenState extends State<VaultScreen> {
   List<Credential> _filtrar(List<Credential> credenciales) {
     if (identical(_cachedSource, credenciales) &&
         _cachedQuery == _query &&
-        _cachedCategory == _categoriaSeleccionada) {
+        _cachedCategory == _categoriaSeleccionada &&
+        _cachedSoloPorMejorar == _soloPorMejorar) {
       return _cachedFiltered;
     }
     final q = _query.trim().toLowerCase();
     final catFilter = _categoriaSeleccionada.trim().toLowerCase();
     final filtered = credenciales.where((cred) {
+      final coincideFortaleza = !_soloPorMejorar ||
+          evaluatePasswordStrength(cred.password).label != 'Fuerte';
       final coincideCategoria = _categoriaSeleccionada == 'Todas' ||
           (cred.categoria ?? '').trim().toLowerCase() == catFilter;
       final coincideTexto = q.isEmpty ||
           cred.sitioWeb.toLowerCase().contains(q) ||
           cred.loginUser.toLowerCase().contains(q) ||
           (cred.notas ?? '').toLowerCase().contains(q);
-      return coincideCategoria && coincideTexto;
+      return coincideFortaleza && coincideCategoria && coincideTexto;
     }).toList();
     _cachedSource = credenciales;
     _cachedQuery = _query;
     _cachedCategory = _categoriaSeleccionada;
+    _cachedSoloPorMejorar = _soloPorMejorar;
     _cachedFiltered = filtered;
     return filtered;
   }
 
   Future<void> _copiarPassword(Credential cred) async {
+    await _copiarTextoSeguro(cred.password);
+  }
+
+  Future<void> _copiarTextoSeguro(String value) async {
     await _clipboard.copyWithAutoClear(
-      cred.password,
+      value,
       onCleared: () {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
@@ -244,6 +258,13 @@ class _VaultScreenState extends State<VaultScreen> {
     await showDialog<void>(
       context: context,
       builder: (context) => const _ManageCategoriesDialog(),
+    );
+  }
+
+  Future<void> _openVerifyRecoveryKeyDialog() async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => const _VerifyRecoveryKeyDialog(),
     );
   }
 
@@ -447,158 +468,319 @@ class _VaultScreenState extends State<VaultScreen> {
     );
   }
 
-  Future<void> _openVaultOptionsSheet() async {
-    final colors = context.lockboxColors;
-    final textTheme = Theme.of(context).textTheme;
-    final auth = context.read<AuthController>();
+  void _openSettingsTab() {
+    FocusScope.of(context).unfocus();
+    setState(() => _activeTabIndex = 2);
+  }
+
+  Widget _buildVaultAppBar({
+    required String title,
+    required double horizontalPadding,
+    required LockboxColors colors,
+    required TextTheme textTheme,
+    required VaultSyncStatus syncStatus,
+    required String syncStatusLabel,
+  }) {
+    return SliverAppBar(
+      pinned: true,
+      toolbarHeight: 72,
+      backgroundColor: colors.background,
+      surfaceTintColor: Colors.transparent,
+      titleSpacing: horizontalPadding,
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: textTheme.titleLarge,
+          ),
+          const SizedBox(height: 3),
+          SecurityStatusPill(
+            label: syncStatusLabel,
+            color: _statusColor(syncStatus, colors),
+          ),
+        ],
+      ),
+      actions: [
+        IconButton(
+          tooltip: 'Sincronizar con PC',
+          icon: Icon(
+            Icons.sync_rounded,
+            color: colors.textSecondary,
+          ),
+          onPressed: _syncWithPc,
+        ),
+        IconButton(
+          tooltip: 'Bloquear bóveda',
+          icon: Icon(
+            Icons.lock_outline_rounded,
+            color: colors.textSecondary,
+          ),
+          onPressed: () => context.read<AuthController>().lock(),
+        ),
+        Padding(
+          padding: EdgeInsets.only(
+            right: math.max(0, horizontalPadding - AppSpacing.xs),
+          ),
+          child: IconButton(
+            tooltip: 'Opciones de bóveda',
+            icon: Icon(
+              Icons.tune_rounded,
+              color: _activeTabIndex == 2
+                  ? colors.brandPrimary
+                  : colors.textSecondary,
+            ),
+            onPressed: _openSettingsTab,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSettingsTab({
+    required double horizontalPadding,
+    required bool isWide,
+    required LockboxColors colors,
+    required TextTheme textTheme,
+    required VaultSyncStatus syncStatus,
+    required String syncStatusLabel,
+    required int totalCredentials,
+    required int totalCategories,
+  }) {
+    final auth = context.watch<AuthController>();
     final themeController = LockboxThemeScope.maybeOf(context);
     final isDark = context.isDarkTheme;
+    final username = (auth.username ?? '').trim();
+    final customCount = auth.allCategories
+        .where((c) => !auth.isDefaultCategory(c))
+        .length;
+    final defaultCount = (totalCategories - customCount).clamp(0, totalCategories);
 
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      constraints: const BoxConstraints(maxWidth: 540),
-      builder: (sheetContext) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.85,
+    final vaultConnectionCard = LockboxSectionCard(
+      title: 'Bóveda y conexión',
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          _KineticSettingsTile(
+            icon: Icons.category_outlined,
+            iconColor: colors.brandPrimary,
+            title: 'Administrar categorías',
+            subtitle: '$customCount personalizadas · $defaultCount del sistema',
+            onTap: _openManageCategoriesDialog,
           ),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.md,
-              0,
-              AppSpacing.md,
-              AppSpacing.md,
-            ),
+          const Divider(height: 1),
+          _KineticSettingsTile(
+            icon: Icons.computer_rounded,
+            iconColor: colors.textSecondary,
+            title: 'Configurar conexión con PC',
+            subtitle: auth.pcBridgeUrl,
+            onTap: _openPcBridgeConfigDialog,
+          ),
+        ],
+      ),
+    );
+
+    final backupsCard = LockboxSectionCard(
+      title: 'Respaldos cifrados',
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: [
+          _KineticSettingsTile(
+            icon: Icons.upload_file_rounded,
+            iconColor: colors.textSecondary,
+            title: 'Exportar respaldo (.lockbox)',
+            subtitle: 'Archivo portátil AES-256-GCM',
+            onTap: _exportEncryptedBackup,
+          ),
+          const Divider(height: 1),
+          _KineticSettingsTile(
+            icon: Icons.download_rounded,
+            iconColor: colors.textSecondary,
+            title: 'Importar respaldo (.lockbox)',
+            subtitle: 'Restaurar sin duplicar claves',
+            onTap: _importEncryptedBackup,
+          ),
+        ],
+      ),
+    );
+
+    final securityTiles = <Widget>[
+      if (auth.isE2EE)
+        _KineticSettingsTile(
+          icon: Icons.verified_user_outlined,
+          iconColor: colors.brandPrimary,
+          title: 'Verificar Recovery Key',
+          subtitle: 'Comprobar clave sin modificar la bóveda',
+          onTap: _openVerifyRecoveryKeyDialog,
+        ),
+      if (_biometricHardwareAvailable)
+        _KineticSettingsTile(
+          icon: auth.isBiometricEnabled
+              ? Icons.fingerprint_rounded
+              : Icons.fingerprint_outlined,
+          iconColor: auth.isBiometricEnabled
+              ? colors.brandPrimary
+              : colors.textSecondary,
+          title: auth.isBiometricEnabled
+              ? 'Desactivar biometría'
+              : 'Activar biometría',
+          trailingPill: auth.isBiometricEnabled ? 'Activa' : 'Inactiva',
+          trailingPillColor: auth.isBiometricEnabled
+              ? colors.success
+              : colors.textSecondary,
+          onTap: _toggleBiometricUnlock,
+        ),
+      if (themeController != null)
+        _KineticSettingsTile(
+          icon: isDark
+              ? Icons.light_mode_outlined
+              : Icons.dark_mode_outlined,
+          iconColor: colors.textSecondary,
+          title: 'Cambiar tema (Oscuro/Claro)',
+          trailingPill: isDark ? 'Oscuro' : 'Claro',
+          trailingPillColor: colors.brandPrimary,
+          onTap: () => themeController.toggleLightDark(
+            Theme.of(context).brightness,
+          ),
+        ),
+    ];
+
+    final securityAppearanceCard = securityTiles.isNotEmpty
+        ? LockboxSectionCard(
+            title: 'Seguridad y apariencia',
+            padding: EdgeInsets.zero,
             child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.xs,
-                    vertical: AppSpacing.xxs,
-                  ),
-                  child: Text(
-                    'OPCIONES DE BÓVEDA',
-                    style: textTheme.labelSmall,
-                  ),
+                for (var i = 0; i < securityTiles.length; i++) ...[
+                  if (i > 0) const Divider(height: 1),
+                  securityTiles[i],
+                ],
+              ],
+            ),
+          )
+        : null;
+
+    final sessionCard = LockboxSectionCard(
+      title: 'Sesión',
+      padding: EdgeInsets.zero,
+      child: _KineticSettingsTile(
+        icon: Icons.logout_rounded,
+        iconColor: colors.danger,
+        title: 'Cerrar sesión',
+        titleColor: colors.danger,
+        showChevron: false,
+        onTap: () => context.read<AuthController>().logout(),
+      ),
+    );
+
+    final profileHeader = LockboxSectionCard(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm + 2,
+      ),
+      child: Row(
+        children: [
+          const LockboxBrandMark(size: 40),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  username.isNotEmpty ? username : 'Bóveda personal',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.titleMedium,
                 ),
-                const SizedBox(height: AppSpacing.xs),
-                ListTile(
-                  dense: true,
-                  visualDensity: VisualDensity.compact,
-                  leading: Icon(
-                    Icons.category_outlined,
-                    color: colors.brandPrimary,
-                  ),
-                  title: const Text('Administrar categorías'),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    _openManageCategoriesDialog();
-                  },
-                ),
-                ListTile(
-                  dense: true,
-                  visualDensity: VisualDensity.compact,
-                  leading: Icon(
-                    Icons.computer_rounded,
+                const SizedBox(height: 2),
+                Text(
+                  '$totalCredentials ${totalCredentials == 1 ? 'clave' : 'claves'} · $totalCategories categorías',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.bodySmall?.copyWith(
                     color: colors.textSecondary,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
-                  title: const Text('Configurar conexión con PC'),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    _openPcBridgeConfigDialog();
-                  },
-                ),
-                const Divider(),
-                ListTile(
-                  dense: true,
-                  visualDensity: VisualDensity.compact,
-                  leading: Icon(
-                    Icons.upload_file_rounded,
-                    color: colors.textSecondary,
-                  ),
-                  title: const Text('Exportar respaldo (.lockbox)'),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    _exportEncryptedBackup();
-                  },
-                ),
-                ListTile(
-                  dense: true,
-                  visualDensity: VisualDensity.compact,
-                  leading: Icon(
-                    Icons.download_rounded,
-                    color: colors.textSecondary,
-                  ),
-                  title: const Text('Importar respaldo (.lockbox)'),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    _importEncryptedBackup();
-                  },
-                ),
-                if (_biometricHardwareAvailable || themeController != null)
-                  const Divider(),
-                if (_biometricHardwareAvailable)
-                  ListTile(
-                    dense: true,
-                    visualDensity: VisualDensity.compact,
-                    leading: Icon(
-                      auth.isBiometricEnabled
-                          ? Icons.fingerprint_rounded
-                          : Icons.fingerprint_outlined,
-                      color: auth.isBiometricEnabled
-                          ? colors.brandPrimary
-                          : colors.textSecondary,
-                    ),
-                    title: Text(
-                      auth.isBiometricEnabled
-                          ? 'Desactivar biometría'
-                          : 'Activar biometría',
-                    ),
-                    onTap: () {
-                      Navigator.pop(sheetContext);
-                      _toggleBiometricUnlock();
-                    },
-                  ),
-                if (themeController != null)
-                  ListTile(
-                    dense: true,
-                    visualDensity: VisualDensity.compact,
-                    leading: Icon(
-                      isDark
-                          ? Icons.light_mode_outlined
-                          : Icons.dark_mode_outlined,
-                      color: colors.textSecondary,
-                    ),
-                    title: const Text('Cambiar tema (Oscuro/Claro)'),
-                    onTap: () {
-                      Navigator.pop(sheetContext);
-                      themeController.toggleLightDark(
-                        Theme.of(context).brightness,
-                      );
-                    },
-                  ),
-                const Divider(),
-                ListTile(
-                  dense: true,
-                  visualDensity: VisualDensity.compact,
-                  leading: Icon(Icons.logout_rounded, color: colors.danger),
-                  title: Text(
-                    'Cerrar sesión',
-                    style: TextStyle(color: colors.danger),
-                  ),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    context.read<AuthController>().logout();
-                  },
                 ),
               ],
             ),
           ),
-        ),
+        ],
       ),
+    );
+
+    return CustomScrollView(
+      slivers: [
+        _buildVaultAppBar(
+          title: 'Ajustes',
+          horizontalPadding: horizontalPadding,
+          colors: colors,
+          textTheme: textTheme,
+          syncStatus: syncStatus,
+          syncStatusLabel: syncStatusLabel,
+        ),
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(
+            horizontalPadding,
+            AppSpacing.xs,
+            horizontalPadding,
+            120,
+          ),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                profileHeader,
+                const SizedBox(height: AppSpacing.md),
+                if (isWide)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            vaultConnectionCard,
+                            if (securityAppearanceCard != null) ...[
+                              const SizedBox(height: AppSpacing.md),
+                              securityAppearanceCard,
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            backupsCard,
+                            const SizedBox(height: AppSpacing.md),
+                            sessionCard,
+                          ],
+                        ),
+                      ),
+                    ],
+                  )
+                else ...[
+                  vaultConnectionCard,
+                  const SizedBox(height: AppSpacing.md),
+                  backupsCard,
+                  if (securityAppearanceCard != null) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    securityAppearanceCard,
+                  ],
+                  const SizedBox(height: AppSpacing.md),
+                  sessionCard,
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -630,21 +812,39 @@ class _VaultScreenState extends State<VaultScreen> {
         )) {
       _categoriaSeleccionada = 'Todas';
     }
+    final passwords = credentials.map((c) => c.password).toList();
+    final healthPercent = computeVaultHealthPercent(passwords);
+    final strongCount = passwords
+        .where((p) => evaluatePasswordStrength(p).label == 'Fuerte')
+        .length;
+    final hasImprovable = strongCount < credentials.length;
+    if (_soloPorMejorar && !hasImprovable) {
+      _soloPorMejorar = false;
+    }
     final filtradas = _filtrar(credentials);
+    final isKeyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 80;
 
     return Scaffold(
-      floatingActionButton: Semantics(
-        button: true,
-        label: 'Nueva credencial',
-        child: FloatingActionButton(
-          onPressed: () {
-            Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const AddCredentialScreen()),
-            );
-          },
-          child: const Icon(Icons.add_rounded),
-        ),
-      ),
+      resizeToAvoidBottomInset: _activeTabIndex != 2,
+      floatingActionButton: (_activeTabIndex == 0 && !isKeyboardOpen)
+          ? Padding(
+              padding: const EdgeInsets.only(bottom: 74),
+              child: Semantics(
+                button: true,
+                label: 'Nueva credencial',
+                child: FloatingActionButton(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const AddCredentialScreen(),
+                      ),
+                    );
+                  },
+                  child: const Icon(Icons.add_rounded),
+                ),
+              ),
+            )
+          : null,
       body: LayoutBuilder(
         builder: (context, constraints) {
           final isWide = constraints.maxWidth >= AppBreakpoints.compact;
@@ -655,343 +855,456 @@ class _VaultScreenState extends State<VaultScreen> {
                 )
               : AppSpacing.md;
 
-          return RefreshIndicator(
-            onRefresh: _syncWithPc,
-            child: CustomScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: [
-                SliverAppBar(
-                  pinned: true,
-                  toolbarHeight: 74,
-                  backgroundColor: colors.background,
-                  surfaceTintColor: Colors.transparent,
-                  titleSpacing: horizontalPadding,
-                  title: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Mi Bóveda',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 3),
-                      SecurityStatusPill(
-                        label: syncStatusLabel,
-                        color: _statusColor(syncStatus, colors),
-                      ),
-                    ],
-                  ),
-                  actions: [
-                    IconButton(
-                      tooltip: 'Sincronizar con PC',
-                      icon: Icon(
-                        Icons.sync_rounded,
-                        color: colors.textSecondary,
-                      ),
-                      onPressed: _syncWithPc,
+          return Stack(
+            children: [
+              if (_activeTabIndex == 2)
+                _buildSettingsTab(
+                  horizontalPadding: horizontalPadding,
+                  isWide: isWide,
+                  colors: colors,
+                  textTheme: textTheme,
+                  syncStatus: syncStatus,
+                  syncStatusLabel: syncStatusLabel,
+                  totalCredentials: credentials.length,
+                  totalCategories: allCategories.length,
+                )
+              else if (_activeTabIndex == 1)
+                CustomScrollView(
+                  slivers: [
+                    _buildVaultAppBar(
+                      title: 'Generador',
+                      horizontalPadding: horizontalPadding,
+                      colors: colors,
+                      textTheme: textTheme,
+                      syncStatus: syncStatus,
+                      syncStatusLabel: syncStatusLabel,
                     ),
-                    IconButton(
-                      tooltip: 'Bloquear bóveda',
-                      icon: Icon(
-                        Icons.lock_outline_rounded,
-                        color: colors.textSecondary,
+                    SliverPadding(
+                      padding: EdgeInsets.fromLTRB(
+                        horizontalPadding,
+                        AppSpacing.sm,
+                        horizontalPadding,
+                        120,
                       ),
-                      onPressed: () => context.read<AuthController>().lock(),
-                    ),
-                    Padding(
-                      padding: EdgeInsets.only(
-                        right: math.max(0, horizontalPadding - AppSpacing.xs),
-                      ),
-                      child: IconButton(
-                        tooltip: 'Opciones de bóveda',
-                        icon: Icon(
-                          Icons.tune_rounded,
-                          color: colors.textSecondary,
+                      sliver: SliverToBoxAdapter(
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 560),
+                            child: KineticPasswordGeneratorContent(
+                              isEmbeddedTab: true,
+                              primaryActionLabel: 'Copiar contraseña',
+                              primaryActionIcon: Icons.copy_rounded,
+                              onPrimaryAction: _copiarTextoSeguro,
+                            ),
+                          ),
                         ),
-                        onPressed: _openVaultOptionsSheet,
                       ),
                     ),
                   ],
-                ),
-                SliverPadding(
-                  padding: EdgeInsets.fromLTRB(
-                    horizontalPadding,
-                    AppSpacing.xs,
-                    horizontalPadding,
-                    AppSpacing.sm,
-                  ),
-                  sliver: SliverToBoxAdapter(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        TextField(
-                          controller: _searchController,
-                          style: textTheme.bodyLarge,
-                          decoration: InputDecoration(
-                            hintText: 'Buscar credenciales...',
-                            prefixIcon: Icon(
-                              Icons.search_rounded,
-                              color: colors.brandPrimary,
-                            ),
-                            suffixIcon: _query.isNotEmpty
-                                ? IconButton(
-                                    tooltip: 'Limpiar búsqueda',
-                                    icon: const Icon(Icons.close_rounded),
-                                    onPressed: () {
-                                      _searchController.clear();
-                                      setState(() => _query = '');
-                                    },
-                                  )
-                                : null,
-                            fillColor: colors.surfaceCard,
-                            border: OutlineInputBorder(
-                              borderRadius: AppRadius.xlAll,
-                              borderSide: BorderSide(
-                                color: colors.borderSubtle.withValues(
-                                  alpha: context.isDarkTheme ? 0.65 : 0.85,
-                                ),
-                              ),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: AppRadius.xlAll,
-                              borderSide: BorderSide(
-                                color: colors.borderSubtle.withValues(
-                                  alpha: context.isDarkTheme ? 0.65 : 0.85,
-                                ),
-                              ),
-                            ),
-                          ),
-                          onChanged: (val) => setState(() => _query = val),
+                )
+              else
+                RefreshIndicator(
+                  onRefresh: _syncWithPc,
+                  child: CustomScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      _buildVaultAppBar(
+                        title: 'Mi Bóveda',
+                        horizontalPadding: horizontalPadding,
+                        colors: colors,
+                        textTheme: textTheme,
+                        syncStatus: syncStatus,
+                        syncStatusLabel: syncStatusLabel,
+                      ),
+                      SliverPadding(
+                        padding: EdgeInsets.fromLTRB(
+                          horizontalPadding,
+                          AppSpacing.xs,
+                          horizontalPadding,
+                          AppSpacing.sm,
                         ),
-                        const SizedBox(height: AppSpacing.md),
-                        if (isWide)
-                          Wrap(
-                            spacing: AppSpacing.xs,
-                            runSpacing: AppSpacing.xs,
-                            crossAxisAlignment: WrapCrossAlignment.center,
+                        sliver: SliverToBoxAdapter(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              ...categorias.map((cat) {
-                                final isSelected =
-                                    cat == _categoriaSeleccionada;
-                                return ChoiceChip(
-                                  label: Text(cat),
-                                  selected: isSelected,
-                                  showCheckmark: false,
-                                  side: BorderSide(
-                                    color: isSelected
-                                        ? colors.brandPrimary
-                                        : colors.borderSubtle.withValues(
-                                            alpha: 0.75,
-                                          ),
+                              TextField(
+                                controller: _searchController,
+                                style: textTheme.bodyLarge,
+                                decoration: InputDecoration(
+                                  hintText: 'Buscar credenciales...',
+                                  prefixIcon: Icon(
+                                    Icons.search_rounded,
+                                    color: colors.textSecondary,
                                   ),
-                                  onSelected: (selected) {
-                                    if (selected) {
-                                      setState(
-                                        () => _categoriaSeleccionada = cat,
-                                      );
-                                    }
-                                  },
-                                );
-                              }),
-                              ActionChip(
-                                avatar: Icon(
-                                  Icons.folder_open_rounded,
-                                  size: 16,
-                                  color: colors.brandPrimary,
-                                ),
-                                label: Text(
-                                  'Categorías',
-                                  style: textTheme.labelLarge?.copyWith(
-                                    fontSize: 13,
-                                    color: colors.textPrimary,
-                                  ),
-                                ),
-                                backgroundColor: colors.surfaceCard,
-                                side: BorderSide(
-                                  color: colors.borderSubtle
-                                      .withValues(alpha: 0.8),
-                                ),
-                                onPressed: _openManageCategoriesDialog,
-                              ),
-                            ],
-                          )
-                        else
-                          SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
-                              children: [
-                                ...categorias.map((cat) {
-                                  final isSelected =
-                                      cat == _categoriaSeleccionada;
-                                  return Padding(
-                                    padding: const EdgeInsets.only(
-                                      right: AppSpacing.xs,
+                                  suffixIcon: _query.isNotEmpty
+                                      ? IconButton(
+                                          tooltip: 'Limpiar búsqueda',
+                                          icon: const Icon(Icons.close_rounded),
+                                          onPressed: () {
+                                            _searchController.clear();
+                                            setState(() => _query = '');
+                                          },
+                                        )
+                                      : null,
+                                  fillColor: colors.inputSurface,
+                                  border: OutlineInputBorder(
+                                    borderRadius: AppRadius.pillAll,
+                                    borderSide: BorderSide(
+                                      color: colors.inputBorder,
+                                      width: 1.0,
                                     ),
-                                    child: ChoiceChip(
-                                      label: Text(cat),
-                                      selected: isSelected,
-                                      showCheckmark: false,
-                                      side: BorderSide(
-                                        color: isSelected
-                                            ? colors.brandPrimary
-                                            : colors.borderSubtle.withValues(
-                                                alpha: 0.75,
-                                              ),
-                                      ),
-                                      onSelected: (selected) {
-                                        if (selected) {
-                                          setState(
-                                            () => _categoriaSeleccionada = cat,
-                                          );
-                                        }
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: AppRadius.pillAll,
+                                    borderSide: BorderSide(
+                                      color: colors.inputBorder,
+                                      width: 1.0,
+                                    ),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: AppRadius.pillAll,
+                                    borderSide: BorderSide(
+                                      color: colors.borderFocused,
+                                      width: 1.5,
+                                    ),
+                                  ),
+                                ),
+                                onChanged: (val) =>
+                                    setState(() => _query = val),
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              KineticVaultHealthBento(
+                                healthPercent: healthPercent,
+                                totalCredentials: credentials.length,
+                                strongCount: strongCount,
+                                isFilterActive: _soloPorMejorar,
+                                onTap: (hasImprovable || _soloPorMejorar)
+                                    ? () => setState(
+                                          () => _soloPorMejorar =
+                                              !_soloPorMejorar,
+                                        )
+                                    : null,
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              // Fila horizontal de acciones rápidas estilo Revolut
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Expanded(
+                                    child: KineticQuickActionButton(
+                                      icon: Icons.add_rounded,
+                                      label: 'Nueva',
+                                      onPressed: () {
+                                        Navigator.of(context).push(
+                                          MaterialPageRoute(
+                                            builder: (_) =>
+                                                const AddCredentialScreen(),
+                                          ),
+                                        );
                                       },
                                     ),
-                                  );
-                                }),
-                                ActionChip(
-                                  avatar: Icon(
-                                    Icons.folder_open_rounded,
-                                    size: 16,
-                                    color: colors.brandPrimary,
                                   ),
-                                  label: Text(
-                                    'Categorías',
-                                    style: textTheme.labelLarge?.copyWith(
-                                      fontSize: 13,
-                                      color: colors.textPrimary,
+                                  Expanded(
+                                    child: KineticQuickActionButton(
+                                      icon: Icons.auto_awesome_outlined,
+                                      label: 'Generar',
+                                      onPressed: () =>
+                                          setState(() => _activeTabIndex = 1),
                                     ),
                                   ),
-                                  backgroundColor: colors.surfaceCard,
-                                  side: BorderSide(
-                                    color: colors.borderSubtle
-                                        .withValues(alpha: 0.8),
+                                  Expanded(
+                                    child: KineticQuickActionButton(
+                                      icon: Icons.sync_rounded,
+                                      label: 'Sincronizar',
+                                      onPressed: _syncWithPc,
+                                    ),
                                   ),
-                                  onPressed: _openManageCategoriesDialog,
+                                  Expanded(
+                                    child: KineticQuickActionButton(
+                                      icon: Icons.lock_outline_rounded,
+                                      label: 'Bloquear',
+                                      onPressed: () =>
+                                          context.read<AuthController>().lock(),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              if (isWide)
+                                Wrap(
+                                  spacing: AppSpacing.xs,
+                                  runSpacing: AppSpacing.xs,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    ...categorias.map((cat) {
+                                      final isSelected =
+                                          cat == _categoriaSeleccionada;
+                                      return ChoiceChip(
+                                        label: Text(cat),
+                                        selected: isSelected,
+                                        showCheckmark: false,
+                                        side: BorderSide(
+                                          color: isSelected
+                                              ? colors.brandPrimary
+                                              : colors.borderSubtle,
+                                        ),
+                                        onSelected: (selected) {
+                                          if (selected) {
+                                            setState(
+                                              () =>
+                                                  _categoriaSeleccionada = cat,
+                                            );
+                                          }
+                                        },
+                                      );
+                                    }),
+                                    ActionChip(
+                                      avatar: Icon(
+                                        Icons.folder_open_rounded,
+                                        size: 16,
+                                        color: colors.brandPrimary,
+                                      ),
+                                      label: Text(
+                                        'Categorías',
+                                        style: textTheme.labelLarge?.copyWith(
+                                          fontSize: 13,
+                                          color: colors.textPrimary,
+                                        ),
+                                      ),
+                                      backgroundColor: colors.inputSurface,
+                                      side: BorderSide(
+                                        color: colors.borderSubtle,
+                                      ),
+                                      onPressed: _openManageCategoriesDialog,
+                                    ),
+                                  ],
+                                )
+                              else
+                                SingleChildScrollView(
+                                  scrollDirection: Axis.horizontal,
+                                  child: Row(
+                                    children: [
+                                      ...categorias.map((cat) {
+                                        final isSelected =
+                                            cat == _categoriaSeleccionada;
+                                        return Padding(
+                                          padding: const EdgeInsets.only(
+                                            right: AppSpacing.xs,
+                                          ),
+                                          child: ChoiceChip(
+                                            label: Text(cat),
+                                            selected: isSelected,
+                                            showCheckmark: false,
+                                            side: BorderSide(
+                                              color: isSelected
+                                                  ? colors.brandPrimary
+                                                  : colors.borderSubtle,
+                                            ),
+                                            onSelected: (selected) {
+                                              if (selected) {
+                                                setState(
+                                                  () => _categoriaSeleccionada =
+                                                      cat,
+                                                );
+                                              }
+                                            },
+                                          ),
+                                        );
+                                      }),
+                                      ActionChip(
+                                        avatar: Icon(
+                                          Icons.folder_open_rounded,
+                                          size: 16,
+                                          color: colors.brandPrimary,
+                                        ),
+                                        label: Text(
+                                          'Categorías',
+                                          style: textTheme.labelLarge?.copyWith(
+                                            fontSize: 13,
+                                            color: colors.textPrimary,
+                                          ),
+                                        ),
+                                        backgroundColor: colors.inputSurface,
+                                        side: BorderSide(
+                                          color: colors.borderSubtle,
+                                        ),
+                                        onPressed: _openManageCategoriesDialog,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              if (credentials.isNotEmpty) ...[
+                                const SizedBox(height: AppSpacing.md),
+                                Text(
+                                  '${filtradas.length} ${filtradas.length == 1 ? 'CREDENCIAL' : 'CREDENCIALES'}',
+                                  style: textTheme.labelSmall,
                                 ),
                               ],
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (credentials.isEmpty)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 112),
+                            child: VaultEmptyState(
+                              icon: Icons.lock_outline_rounded,
+                              title: 'No tienes credenciales guardadas.',
+                              subtitle:
+                                  'Añade tu primera contraseña para cifrarla con AES-256-GCM en este dispositivo.',
+                              actionLabel: 'Añadir credencial',
+                              onAction: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => const AddCredentialScreen(),
+                                  ),
+                                );
+                              },
                             ),
                           ),
-                        if (credentials.isNotEmpty) ...[
-                          const SizedBox(height: AppSpacing.md),
-                          Text(
-                            '${filtradas.length} ${filtradas.length == 1 ? 'CREDENCIAL' : 'CREDENCIALES'}',
-                            style: textTheme.labelSmall,
+                        )
+                      else if (filtradas.isEmpty)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 112),
+                            child: VaultEmptyState(
+                              icon: Icons.search_off_rounded,
+                              title: 'Sin resultados para la búsqueda.',
+                              subtitle:
+                                  'Prueba con otro término o selecciona "Todas".',
+                              actionLabel: 'Limpiar filtros',
+                              actionIcon: Icons.filter_alt_off_rounded,
+                              onAction: () {
+                                _searchController.clear();
+                                setState(() {
+                                  _query = '';
+                                  _categoriaSeleccionada = 'Todas';
+                                  _soloPorMejorar = false;
+                                });
+                              },
+                            ),
+                          ),
+                        )
+                      else if (isWide)
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(
+                            horizontalPadding,
+                            0,
+                            horizontalPadding,
+                            120,
+                          ),
+                          sliver: SliverGrid.builder(
+                            gridDelegate:
+                                SliverGridDelegateWithMaxCrossAxisExtent(
+                              maxCrossAxisExtent: 460,
+                              mainAxisExtent: math.max(
+                                92.0,
+                                88.0 *
+                                    MediaQuery.textScalerOf(context).scale(1.0),
+                              ),
+                              crossAxisSpacing: AppSpacing.sm,
+                              mainAxisSpacing: AppSpacing.sm,
+                            ),
+                            itemCount: filtradas.length,
+                            itemBuilder: (context, index) {
+                              final cred = filtradas[index];
+                              return _CredentialCard(
+                                cred: cred,
+                                isDeleting: _eliminando.contains(cred.id),
+                                isGridTile: true,
+                                onTap: () {
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) => CredentialDetailScreen(
+                                        credential: cred,
+                                      ),
+                                    ),
+                                  );
+                                },
+                                onLongPress: () =>
+                                    _openCredentialActionsSheet(cred),
+                                onCopy: () => _copiarPassword(cred),
+                              );
+                            },
+                          ),
+                        )
+                      else
+                        SliverPadding(
+                          padding: EdgeInsets.fromLTRB(
+                            horizontalPadding,
+                            0,
+                            horizontalPadding,
+                            120,
+                          ),
+                          sliver: SliverList.builder(
+                            itemCount: filtradas.length,
+                            itemBuilder: (context, index) {
+                              final cred = filtradas[index];
+                              return _CredentialCard(
+                                cred: cred,
+                                isDeleting: _eliminando.contains(cred.id),
+                                isFirstInGroup: index == 0,
+                                isLastInGroup: index == filtradas.length - 1,
+                                onTap: () {
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) => CredentialDetailScreen(
+                                        credential: cred,
+                                      ),
+                                    ),
+                                  );
+                                },
+                                onLongPress: () =>
+                                    _openCredentialActionsSheet(cred),
+                                onCopy: () => _copiarPassword(cred),
+                              );
+                            },
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              if (!isKeyboardOpen)
+                Positioned(
+                  left: AppSpacing.md,
+                  right: AppSpacing.md,
+                  bottom: AppSpacing.sm,
+                  child: SafeArea(
+                    top: false,
+                    child: Center(
+                      child: KineticLiquidDock(
+                        activeIndex: _activeTabIndex,
+                        items: const [
+                          KineticDockItem(
+                            icon: Icons.shield_outlined,
+                            activeIcon: Icons.shield_rounded,
+                            label: 'Bóveda',
+                          ),
+                          KineticDockItem(
+                            icon: Icons.key_outlined,
+                            activeIcon: Icons.key_rounded,
+                            label: 'Generador',
+                          ),
+                          KineticDockItem(
+                            icon: Icons.settings_outlined,
+                            activeIcon: Icons.settings_rounded,
+                            label: 'Ajustes',
                           ),
                         ],
-                      ],
+                        onTap: (index) {
+                          if (index == 2) {
+                            _openSettingsTab();
+                          } else {
+                            setState(() => _activeTabIndex = index);
+                          }
+                        },
+                      ),
                     ),
                   ),
                 ),
-                if (credentials.isEmpty)
-                  SliverToBoxAdapter(
-                    child: VaultEmptyState(
-                      icon: Icons.lock_outline_rounded,
-                      title: 'No tienes credenciales guardadas.',
-                      subtitle:
-                          'Añade tu primera contraseña para cifrarla con AES-256-GCM en este dispositivo.',
-                      actionLabel: 'Añadir credencial',
-                      onAction: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => const AddCredentialScreen(),
-                          ),
-                        );
-                      },
-                    ),
-                  )
-                else if (filtradas.isEmpty)
-                  SliverToBoxAdapter(
-                    child: VaultEmptyState(
-                      icon: Icons.search_off_rounded,
-                      title: 'Sin resultados para la búsqueda.',
-                      subtitle:
-                          'Prueba con otro término o selecciona "Todas".',
-                      actionLabel: 'Limpiar filtros',
-                      actionIcon: Icons.filter_alt_off_rounded,
-                      onAction: () {
-                        _searchController.clear();
-                        setState(() {
-                          _query = '';
-                          _categoriaSeleccionada = 'Todas';
-                        });
-                      },
-                    ),
-                  )
-                else if (isWide)
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(
-                      horizontalPadding,
-                      0,
-                      horizontalPadding,
-                      96,
-                    ),
-                    sliver: SliverGrid.builder(
-                      gridDelegate:
-                          SliverGridDelegateWithMaxCrossAxisExtent(
-                        maxCrossAxisExtent: 460,
-                        mainAxisExtent: math.max(
-                          96.0,
-                          92.0 * MediaQuery.textScalerOf(context).scale(1.0),
-                        ),
-                        crossAxisSpacing: AppSpacing.sm,
-                        mainAxisSpacing: AppSpacing.sm,
-                      ),
-                      itemCount: filtradas.length,
-                      itemBuilder: (context, index) {
-                        final cred = filtradas[index];
-                        return _CredentialCard(
-                          cred: cred,
-                          isDeleting: _eliminando.contains(cred.id),
-                          isGridTile: true,
-                          onTap: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => CredentialDetailScreen(
-                                  credential: cred,
-                                ),
-                              ),
-                            );
-                          },
-                          onLongPress: () => _openCredentialActionsSheet(cred),
-                          onCopy: () => _copiarPassword(cred),
-                        );
-                      },
-                    ),
-                  )
-                else
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(
-                      horizontalPadding,
-                      0,
-                      horizontalPadding,
-                      96,
-                    ),
-                    sliver: SliverList.builder(
-                      itemCount: filtradas.length,
-                      itemBuilder: (context, index) {
-                        final cred = filtradas[index];
-                        return _CredentialCard(
-                          cred: cred,
-                          isDeleting: _eliminando.contains(cred.id),
-                          onTap: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => CredentialDetailScreen(
-                                  credential: cred,
-                                ),
-                              ),
-                            );
-                          },
-                          onLongPress: () => _openCredentialActionsSheet(cred),
-                          onCopy: () => _copiarPassword(cred),
-                        );
-                      },
-                    ),
-                  ),
-              ],
-            ),
+            ],
           );
         },
       ),
@@ -1120,6 +1433,19 @@ class _ManageCategoriesDialogState extends State<_ManageCategoriesDialog> {
     final customOnly = auth.allCategories
         .where((c) => !auth.isDefaultCategory(c))
         .toList();
+    final defaultOnly = auth.allCategories
+        .where((c) => auth.isDefaultCategory(c))
+        .toList();
+
+    int countFor(String cat) {
+      final lower = cat.trim().toLowerCase();
+      return auth.credentials
+          .where((c) => (c.categoria ?? '').trim().toLowerCase() == lower)
+          .length;
+    }
+
+    String countLabel(int count) =>
+        '$count ${count == 1 ? 'clave' : 'claves'}';
 
     final screenWidth = MediaQuery.sizeOf(context).width;
     final isCompactWidth = screenWidth < 380;
@@ -1183,6 +1509,11 @@ class _ManageCategoriesDialogState extends State<_ManageCategoriesDialog> {
                 LockboxAlertBanner(message: _error!),
               ],
               const SizedBox(height: AppSpacing.md),
+              Text(
+                'PERSONALIZADAS (${customOnly.length})',
+                style: textTheme.labelSmall,
+              ),
+              const SizedBox(height: AppSpacing.xs),
               if (customOnly.isEmpty)
                 Text(
                   'Aún no tienes categorías personalizadas. Se cifran con tu clave de bóveda (VEK).',
@@ -1200,6 +1531,13 @@ class _ManageCategoriesDialogState extends State<_ManageCategoriesDialog> {
                         color: colors.brandPrimary,
                       ),
                       title: Text(cat, style: textTheme.bodyMedium),
+                      subtitle: Text(
+                        countLabel(countFor(cat)),
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colors.textTertiary,
+                          fontSize: 11.5,
+                        ),
+                      ),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -1226,6 +1564,65 @@ class _ManageCategoriesDialogState extends State<_ManageCategoriesDialog> {
                     ),
                   ),
                 ),
+              const SizedBox(height: AppSpacing.md),
+              const Divider(height: 1),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                'DEL SISTEMA (${defaultOnly.length})',
+                style: textTheme.labelSmall,
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'Incluidas por defecto en la bóveda (no se pueden renombrar ni eliminar).',
+                style: textTheme.bodySmall?.copyWith(
+                  color: colors.textTertiary,
+                  fontSize: 11.5,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              ...defaultOnly.map(
+                (cat) => Material(
+                  color: Colors.transparent,
+                  child: ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      Icons.folder_outlined,
+                      color: colors.textSecondary,
+                    ),
+                    title: Text(cat, style: textTheme.bodyMedium),
+                    subtitle: Text(
+                      countLabel(countFor(cat)),
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colors.textTertiary,
+                        fontSize: 11.5,
+                      ),
+                    ),
+                    trailing: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.inputSurface,
+                        borderRadius: AppRadius.pillAll,
+                        border: Border.all(
+                          color: colors.inputBorder,
+                          width: 1.0,
+                        ),
+                      ),
+                      child: Text(
+                        'Sistema',
+                        style: textTheme.labelSmall?.copyWith(
+                          fontSize: 10.5,
+                          letterSpacing: 0.2,
+                          color: colors.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -1750,6 +2147,8 @@ class _CredentialCard extends StatelessWidget {
   final VoidCallback onCopy;
   final bool isDeleting;
   final bool isGridTile;
+  final bool isFirstInGroup;
+  final bool isLastInGroup;
 
   const _CredentialCard({
     required this.cred,
@@ -1758,6 +2157,8 @@ class _CredentialCard extends StatelessWidget {
     required this.onCopy,
     this.isDeleting = false,
     this.isGridTile = false,
+    this.isFirstInGroup = true,
+    this.isLastInGroup = true,
   });
 
   @override
@@ -1766,25 +2167,52 @@ class _CredentialCard extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final isDark = context.isDarkTheme;
     final hasNotes = cred.notas != null && cred.notas!.trim().isNotEmpty;
+    final strength = evaluatePasswordStrength(cred.password);
+    final Color strengthColor = switch (strength.label) {
+      'Fuerte' => colors.success,
+      'Media' => colors.warning,
+      'Débil' => colors.danger,
+      _ => colors.textTertiary,
+    };
+
+    final BorderRadius borderRadius;
+    if (isGridTile || (isFirstInGroup && isLastInGroup)) {
+      borderRadius = AppRadius.lgAll;
+    } else if (isFirstInGroup) {
+      borderRadius = const BorderRadius.vertical(
+        top: Radius.circular(AppRadius.lg),
+      );
+    } else if (isLastInGroup) {
+      borderRadius = const BorderRadius.vertical(
+        bottom: Radius.circular(AppRadius.lg),
+      );
+    } else {
+      borderRadius = BorderRadius.zero;
+    }
+
+    final side = BorderSide(color: colors.borderSubtle, width: 1.0);
+    final Border cardBorder = isGridTile || (isFirstInGroup && isLastInGroup)
+        ? Border.fromBorderSide(side)
+        : Border(
+            left: side,
+            right: side,
+            top: isFirstInGroup ? side : BorderSide.none,
+            bottom: side,
+          );
 
     final card = Container(
-      margin: isGridTile
-          ? EdgeInsets.zero
-          : const EdgeInsets.only(bottom: AppSpacing.sm),
       decoration: BoxDecoration(
         color: colors.surfaceCard,
-        borderRadius: AppRadius.lgAll,
-        border: Border.all(
-          color: colors.borderSubtle.withValues(alpha: isDark ? 0.65 : 0.85),
-          width: 0.9,
-        ),
+        borderRadius: borderRadius,
+        border: cardBorder,
         boxShadow: isDark ? AppShadows.none : AppShadows.lightCard,
       ),
       child: Material(
         color: Colors.transparent,
-        borderRadius: AppRadius.lgAll,
+        borderRadius: borderRadius,
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
-          borderRadius: AppRadius.lgAll,
+          borderRadius: borderRadius,
           onTap: isDeleting ? null : onTap,
           onLongPress: isDeleting ? null : onLongPress,
           onSecondaryTap: isDeleting ? null : onLongPress,
@@ -1822,6 +2250,54 @@ class _CredentialCard extends StatelessWidget {
                               ),
                             ),
                           ),
+                          if (!isDeleting && cred.password.isNotEmpty) ...[
+                            const SizedBox(width: 6),
+                            Tooltip(
+                              message:
+                                  'Contraseña ${strength.label.toLowerCase()}',
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: strengthColor.withValues(
+                                    alpha: isDark ? 0.14 : 0.10,
+                                  ),
+                                  borderRadius: AppRadius.pillAll,
+                                  border: Border.all(
+                                    color: strengthColor.withValues(
+                                      alpha: isDark ? 0.34 : 0.28,
+                                    ),
+                                    width: 1.0,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      width: 5.5,
+                                      height: 5.5,
+                                      decoration: BoxDecoration(
+                                        color: strengthColor,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      strength.label,
+                                      style: textTheme.labelSmall?.copyWith(
+                                        fontSize: 10.5,
+                                        letterSpacing: 0.1,
+                                        fontWeight: FontWeight.w600,
+                                        color: strengthColor,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
                           if (hasNotes && !isDeleting) ...[
                             const SizedBox(width: 4),
                             Tooltip(
@@ -1872,6 +2348,290 @@ class _CredentialCard extends StatelessWidget {
 
     return RepaintBoundary(
       child: isDeleting ? Opacity(opacity: 0.55, child: card) : card,
+    );
+  }
+}
+
+class _KineticSettingsTile extends StatelessWidget {
+  final IconData icon;
+  final Color iconColor;
+  final String title;
+  final Color? titleColor;
+  final String? subtitle;
+  final String? trailingPill;
+  final Color? trailingPillColor;
+  final bool showChevron;
+  final VoidCallback onTap;
+
+  const _KineticSettingsTile({
+    required this.icon,
+    required this.iconColor,
+    required this.title,
+    this.titleColor,
+    this.subtitle,
+    this.trailingPill,
+    this.trailingPillColor,
+    this.showChevron = true,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.lockboxColors;
+    final textTheme = Theme.of(context).textTheme;
+
+    return InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: AppSizes.minTouchTarget),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: colors.inputSurface,
+                  borderRadius: AppRadius.smAll,
+                  border: Border.all(color: colors.inputBorder, width: 1.0),
+                ),
+                alignment: Alignment.center,
+                child: Icon(icon, size: 18, color: iconColor),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.bodyLarge?.copyWith(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        color: titleColor ?? colors.textPrimary,
+                      ),
+                    ),
+                    if (subtitle != null && subtitle!.trim().isNotEmpty) ...[
+                      const SizedBox(height: 1),
+                      Text(
+                        subtitle!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colors.textSecondary,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (trailingPill != null) ...[
+                const SizedBox(width: AppSpacing.xs),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.inputSurface,
+                    borderRadius: AppRadius.pillAll,
+                    border: Border.all(color: colors.inputBorder, width: 1.0),
+                  ),
+                  child: Text(
+                    trailingPill!,
+                    style: textTheme.labelMedium?.copyWith(
+                      fontSize: 11.5,
+                      color: trailingPillColor ?? colors.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+              if (showChevron) ...[
+                const SizedBox(width: AppSpacing.xxs),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: colors.textTertiary,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _VerifyRecoveryKeyDialog extends StatefulWidget {
+  const _VerifyRecoveryKeyDialog();
+
+  @override
+  State<_VerifyRecoveryKeyDialog> createState() =>
+      _VerifyRecoveryKeyDialogState();
+}
+
+class _VerifyRecoveryKeyDialogState extends State<_VerifyRecoveryKeyDialog> {
+  final _keyController = TextEditingController();
+  bool _checking = false;
+  bool? _isMatch;
+  String? _statusMessage;
+  LockboxAlertTone _tone = LockboxAlertTone.info;
+
+  @override
+  void dispose() {
+    _keyController.dispose();
+    super.dispose();
+  }
+
+  String get _cleanedHex =>
+      _keyController.text.trim().replaceAll(RegExp(r'[\s\-]'), '');
+
+  Future<void> _verify() async {
+    setState(() {
+      _checking = true;
+      _isMatch = null;
+      _statusMessage = null;
+    });
+    try {
+      final matches = await context
+          .read<AuthController>()
+          .verifyRecoveryKey(_keyController.text);
+      if (!mounted) return;
+      setState(() {
+        _isMatch = matches;
+        if (matches) {
+          _tone = LockboxAlertTone.success;
+          _statusMessage =
+              '✓ Válida: esta Recovery Key corresponde a tu bóveda actual. Ya puedes guardarla en un lugar seguro.';
+        } else {
+          _tone = LockboxAlertTone.error;
+          _statusMessage =
+              '✗ Esta Recovery Key NO corresponde a tu bóveda actual.';
+        }
+      });
+    } on FormatException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isMatch = false;
+        _tone = LockboxAlertTone.warning;
+        _statusMessage = e.message;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isMatch = false;
+        _tone = LockboxAlertTone.error;
+        _statusMessage = mensajeDeError(e, accion: 'verificar la Recovery Key');
+      });
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.lockboxColors;
+    final textTheme = Theme.of(context).textTheme;
+    final cleanLen = _cleanedHex.length;
+
+    return AlertDialog(
+      scrollable: true,
+      title: const Text('Verificar Recovery Key'),
+      actionsOverflowAlignment: OverflowBarAlignment.end,
+      actionsOverflowButtonSpacing: AppSpacing.xs,
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Pega tu Recovery Key de 64 caracteres para comprobar en local si corresponde a esta bóveda. No modifica tu contraseña ni tus datos.',
+              style: textTheme.bodySmall,
+            ),
+            const SizedBox(height: AppSpacing.sm + 2),
+            TextField(
+              controller: _keyController,
+              maxLines: 2,
+              autocorrect: false,
+              enabled: !_checking,
+              style: context.monoTextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w500,
+              ),
+              onChanged: (_) => setState(() {
+                _isMatch = null;
+                _statusMessage = null;
+              }),
+              onSubmitted: (_) {
+                if (!_checking) _verify();
+              },
+              decoration: InputDecoration(
+                labelText: 'Recovery Key (64 hex)',
+                alignLabelWithHint: true,
+                suffixIcon: _keyController.text.isNotEmpty
+                    ? IconButton(
+                        tooltip: 'Limpiar clave',
+                        icon: const Icon(Icons.close_rounded),
+                        onPressed: _checking
+                            ? null
+                            : () {
+                                _keyController.clear();
+                                setState(() {
+                                  _isMatch = null;
+                                  _statusMessage = null;
+                                });
+                              },
+                      )
+                    : null,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '$cleanLen / 64 caracteres hex',
+              style: textTheme.bodySmall?.copyWith(
+                color: cleanLen == 64 ? colors.success : colors.textTertiary,
+                fontSize: 11.5,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            if (_statusMessage != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              LockboxAlertBanner(
+                message: _statusMessage!,
+                tone: _tone,
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _checking ? null : () => Navigator.of(context).pop(),
+          child: const Text('Cerrar'),
+        ),
+        FilledButton(
+          onPressed: _checking ? null : _verify,
+          child: _checking
+              ? SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: colors.onCtaPrimary,
+                  ),
+                )
+              : Text(_isMatch == true ? 'Verificar otra' : 'Verificar'),
+        ),
+      ],
     );
   }
 }

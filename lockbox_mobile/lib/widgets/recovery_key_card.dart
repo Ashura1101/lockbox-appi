@@ -73,7 +73,8 @@ class RecoveryKeyBackupView extends StatelessWidget {
                   color: colors.monoSurface,
                   borderRadius: AppRadius.mdAll,
                   border: Border.all(
-                    color: colors.brandPrimary.withValues(alpha: 0.35),
+                    color: colors.borderSubtle,
+                    width: 1.0,
                   ),
                 ),
                 child: SelectableText(

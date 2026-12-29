@@ -11,7 +11,7 @@ import 'migration_screen.dart';
 import 'recovery_screen.dart';
 import 'register_screen.dart';
 
-/// Pantalla de inicio de sesión E2EE con diseño "Nordic Air", soporte de
+/// Pantalla de inicio de sesión E2EE con estética "Kinetic Vault", soporte de
 /// biometría post-logout/offline, recuperación con Recovery Key y migración.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -235,9 +235,8 @@ class _LoginScreenState extends State<LoginScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     LockboxBrandMark(
-                      icon: Icons.shield_outlined,
                       size: isCompactHeight
-                          ? (_biometricAvailable ? 38 : 50)
+                          ? (_biometricAvailable ? 42 : 52)
                           : 72,
                     ),
                     SizedBox(height: isCompactHeight ? 2 : AppSpacing.sm),
@@ -383,10 +382,10 @@ class _LoginScreenState extends State<LoginScreen> {
                                     ? SizedBox(
                                         width: 22,
                                         height: 22,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2.2,
-                                          color: colors.onBrandPrimary,
-                                        ),
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.2,
+                                        color: colors.onCtaPrimary,
+                                      ),
                                       )
                                     : const Text('Iniciar sesión'),
                               ),
@@ -404,11 +403,12 @@ class _LoginScreenState extends State<LoginScreen> {
                           shape: BoxShape.circle,
                           color: enrolledUser != null
                               ? colors.brandContainer
-                              : colors.surfaceCard,
+                              : colors.inputSurface,
                           border: Border.all(
                             color: enrolledUser != null
-                                ? colors.brandPrimary.withValues(alpha: 0.45)
-                                : colors.borderSubtle,
+                                ? colors.brandPrimary.withValues(alpha: 0.55)
+                                : colors.inputBorder,
+                            width: 1.0,
                           ),
                         ),
                         child: IconButton(

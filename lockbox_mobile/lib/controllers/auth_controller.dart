@@ -956,6 +956,17 @@ class AuthController extends ChangeNotifier {
     }
   }
 
+  /// Comprueba en modo 100% solo lectura si [recoveryKeyHex] corresponde a
+  /// la bóveda E2EE actualmente desbloqueada sin modificar ningún dato.
+  Future<bool> verifyRecoveryKey(String recoveryKeyHex) async {
+    if (!_isE2EE || !e2eeClient.isVaultUnlocked) {
+      throw E2EEClientException(
+        'La bóveda debe estar desbloqueada para verificar la Recovery Key.',
+      );
+    }
+    return await e2eeClient.verifyRecoveryKey(recoveryKeyHex);
+  }
+
   /// Cierra sesión, borra VEK en RAM, cierra SQLite y elimina tokens de sesión activa.
   /// Por defecto conserva el enrolamiento biométrico (`clearBiometric: false`) para que
   /// el usuario pueda reingresar desde `LoginScreen` con su huella dactilar.

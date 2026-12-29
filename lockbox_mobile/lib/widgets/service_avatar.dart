@@ -367,7 +367,8 @@ class ServiceAvatar extends StatelessWidget {
       color: bg,
       borderRadius: radius,
       border: Border.all(
-        color: fg.withValues(alpha: context.isDarkTheme ? 0.22 : 0.16),
+        color: colors.borderSubtle,
+        width: 1.0,
       ),
     );
 

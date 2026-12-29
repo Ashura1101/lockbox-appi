@@ -239,7 +239,7 @@ class _RecoveryScreenState extends State<RecoveryScreen> {
                                       height: 22,
                                       child: CircularProgressIndicator(
                                         strokeWidth: 2.2,
-                                        color: colors.onBrandPrimary,
+                                        color: colors.onCtaPrimary,
                                       ),
                                     )
                                   : const Text('Recuperar bóveda'),

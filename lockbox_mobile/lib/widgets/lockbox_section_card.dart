@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_tokens.dart';
 
-/// Fondo atmosférico Nordic Air con halo radial sutil en la zona superior,
-/// pensado para pantallas de autenticación, desbloqueo y recuperación.
+/// Fondo atmosférico Kinetic Vault con resplandor radial índigo muy sutil
+/// en la zona superior, sobre fondo obsidiana mate (`#08090A`).
 class NordicAtmosphericBackdrop extends StatelessWidget {
   final Widget child;
 
@@ -25,11 +25,11 @@ class NordicAtmosphericBackdrop extends StatelessWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: RadialGradient(
-                    center: const Alignment(0, -0.78),
-                    radius: 1.05,
+                    center: const Alignment(0, -0.88),
+                    radius: 0.95,
                     colors: [
                       colors.atmosphereGlow
-                          .withValues(alpha: isDark ? 0.55 : 0.72),
+                          .withValues(alpha: isDark ? 0.28 : 0.42),
                       colors.background.withValues(alpha: 0.0),
                     ],
                   ),
@@ -44,13 +44,15 @@ class NordicAtmosphericBackdrop extends StatelessWidget {
   }
 }
 
-/// Emblema vectorial propio de Lockbox dibujado con [CustomPainter] sobre un
-/// escudo geométrico suave de estilo Nordic Air.
+/// Emblema vectorial propio de Kinetic Vault dibujado con [CustomPainter]:
+/// escudo geométrico hexagonal de líneas limpias (`#F7F8F8` en oscuro, `#0B0D12`
+/// en claro) que encierra un cubo isométrico con una faceta rellena en `#6E7BF2`.
 class LockboxBrandMark extends StatelessWidget {
   final IconData icon;
   final double size;
   final Color? accentColor;
   final Color? containerColor;
+  final bool showCenterIcon;
 
   const LockboxBrandMark({
     super.key,
@@ -58,13 +60,14 @@ class LockboxBrandMark extends StatelessWidget {
     this.size = 76,
     this.accentColor,
     this.containerColor,
+    this.showCenterIcon = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.lockboxColors;
     final fg = accentColor ?? colors.brandPrimary;
-    final bg = containerColor ?? colors.brandContainer;
+    final stroke = colors.textPrimary;
 
     return Semantics(
       excludeSemantics: true,
@@ -73,18 +76,20 @@ class LockboxBrandMark extends StatelessWidget {
           width: size,
           height: size,
           child: CustomPaint(
-            painter: _NordicVaultEmblemPainter(
+            painter: _KineticShieldCubePainter(
+              lineColor: stroke,
               accent: fg,
-              container: bg,
               isDark: context.isDarkTheme,
             ),
-            child: Center(
-              child: Icon(
-                icon,
-                size: size * 0.36,
-                color: fg,
-              ),
-            ),
+            child: showCenterIcon
+                ? Center(
+                    child: Icon(
+                      icon,
+                      size: size * 0.34,
+                      color: stroke,
+                    ),
+                  )
+                : null,
           ),
         ),
       ),
@@ -92,109 +97,129 @@ class LockboxBrandMark extends StatelessWidget {
   }
 }
 
-class _NordicVaultEmblemPainter extends CustomPainter {
+class _KineticShieldCubePainter extends CustomPainter {
+  final Color lineColor;
   final Color accent;
-  final Color container;
   final bool isDark;
 
-  const _NordicVaultEmblemPainter({
+  const _KineticShieldCubePainter({
+    required this.lineColor,
     required this.accent,
-    required this.container,
     required this.isDark,
   });
 
-  Path _shieldPath(Size size, double inset) {
-    final w = size.width - inset * 2;
-    final h = size.height - inset * 2;
-    final left = inset;
-    final top = inset;
-    final cx = left + w / 2;
-
-    return Path()
-      ..moveTo(cx, top)
-      ..cubicTo(
-        left + w * 0.78,
-        top,
-        left + w * 0.96,
-        top + h * 0.08,
-        left + w * 0.96,
-        top + h * 0.34,
-      )
-      ..cubicTo(
-        left + w * 0.96,
-        top + h * 0.66,
-        left + w * 0.72,
-        top + h * 0.87,
-        cx,
-        top + h,
-      )
-      ..cubicTo(
-        left + w * 0.28,
-        top + h * 0.87,
-        left + w * 0.04,
-        top + h * 0.66,
-        left + w * 0.04,
-        top + h * 0.34,
-      )
-      ..cubicTo(
-        left + w * 0.04,
-        top + h * 0.08,
-        left + w * 0.22,
-        top,
-        cx,
-        top,
-      )
-      ..close();
-  }
-
   @override
   void paint(Canvas canvas, Size size) {
-    final outerRadius = math.min(size.width, size.height) / 2;
-    final center = Offset(size.width / 2, size.height / 2);
+    final side = math.min(size.width, size.height);
+    final ox = (size.width - side) / 2;
+    final oy = (size.height - side) / 2;
+    final cx = ox + side / 2;
 
-    // Anillo exterior sutil
-    final haloPaint = Paint()
-      ..color = container.withValues(alpha: isDark ? 0.35 : 0.65)
+    final strokeWidth = (side * 0.028).clamp(1.3, 2.5);
+
+    // 1. Escudo geométrico hexagonal exterior
+    final shieldPath = Path()
+      ..moveTo(cx, oy + side * 0.05)
+      ..lineTo(ox + side * 0.87, oy + side * 0.19)
+      ..lineTo(ox + side * 0.87, oy + side * 0.56)
+      ..lineTo(cx, oy + side * 0.94)
+      ..lineTo(ox + side * 0.13, oy + side * 0.56)
+      ..lineTo(ox + side * 0.13, oy + side * 0.19)
+      ..close();
+
+    final shieldFill = Paint()
+      ..color = accent.withValues(alpha: isDark ? 0.05 : 0.04)
       ..style = PaintingStyle.fill;
-    canvas.drawCircle(center, outerRadius, haloPaint);
+    canvas.drawPath(shieldPath, shieldFill);
 
-    final haloBorder = Paint()
-      ..color = accent.withValues(alpha: isDark ? 0.18 : 0.2)
+    final shieldStroke = Paint()
+      ..color = lineColor.withValues(alpha: 0.94)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0;
-    canvas.drawCircle(center, outerRadius - 0.5, haloBorder);
+      ..strokeWidth = strokeWidth
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round;
+    canvas.drawPath(shieldPath, shieldStroke);
 
-    // Escudo interior con degradado tonal
-    final shieldPath = _shieldPath(size, size.width * 0.14);
-    final shieldRect = Offset.zero & size;
-    final fillPaint = Paint()
+    // 2. Cubo isométrico interior centrado dentro del escudo
+    final cy = oy + side * 0.48;
+    final r = side * 0.255;
+    final dx = r * 0.8660254; // cos(30°)
+    final dy = r * 0.5; // sin(30°)
+
+    final center = Offset(cx, cy);
+    final top = Offset(cx, cy - r);
+    final topRight = Offset(cx + dx, cy - dy);
+    final bottomRight = Offset(cx + dx, cy + dy);
+    final bottom = Offset(cx, cy + r);
+    final bottomLeft = Offset(cx - dx, cy + dy);
+    final topLeft = Offset(cx - dx, cy - dy);
+
+    // Faceta derecha rellena suavemente con el acento índigo
+    final rightFacet = Path()
+      ..moveTo(center.dx, center.dy)
+      ..lineTo(topRight.dx, topRight.dy)
+      ..lineTo(bottomRight.dx, bottomRight.dy)
+      ..lineTo(bottom.dx, bottom.dy)
+      ..close();
+
+    final facetPaint = Paint()
       ..shader = LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
         colors: [
-          container,
-          Color.lerp(container, accent, isDark ? 0.16 : 0.1)!,
+          accent.withValues(alpha: isDark ? 0.62 : 0.45),
+          accent.withValues(alpha: isDark ? 0.34 : 0.26),
         ],
-      ).createShader(shieldRect);
-    canvas.drawPath(shieldPath, fillPaint);
+      ).createShader(rightFacet.getBounds());
+    canvas.drawPath(rightFacet, facetPaint);
 
-    final strokePaint = Paint()
-      ..color = accent.withValues(alpha: isDark ? 0.42 : 0.32)
+    // Sutil brillo en la faceta superior para profundidad isométrica
+    final topFacet = Path()
+      ..moveTo(top.dx, top.dy)
+      ..lineTo(topRight.dx, topRight.dy)
+      ..lineTo(center.dx, center.dy)
+      ..lineTo(topLeft.dx, topLeft.dy)
+      ..close();
+    canvas.drawPath(
+      topFacet,
+      Paint()
+        ..color = lineColor.withValues(alpha: isDark ? 0.06 : 0.05)
+        ..style = PaintingStyle.fill,
+    );
+
+    // Contorno hexagonal y aristas internas del cubo
+    final cubeOutline = Path()
+      ..moveTo(top.dx, top.dy)
+      ..lineTo(topRight.dx, topRight.dy)
+      ..lineTo(bottomRight.dx, bottomRight.dy)
+      ..lineTo(bottom.dx, bottom.dy)
+      ..lineTo(bottomLeft.dx, bottomLeft.dy)
+      ..lineTo(topLeft.dx, topLeft.dy)
+      ..close();
+
+    final cubeStroke = Paint()
+      ..color = lineColor.withValues(alpha: 0.94)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2;
-    canvas.drawPath(shieldPath, strokePaint);
+      ..strokeWidth = (strokeWidth * 0.88).clamp(1.2, 2.2)
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round;
+
+    canvas.drawPath(cubeOutline, cubeStroke);
+    canvas.drawLine(center, topLeft, cubeStroke);
+    canvas.drawLine(center, topRight, cubeStroke);
+    canvas.drawLine(center, bottom, cubeStroke);
   }
 
   @override
-  bool shouldRepaint(covariant _NordicVaultEmblemPainter oldDelegate) {
-    return oldDelegate.accent != accent ||
-        oldDelegate.container != container ||
+  bool shouldRepaint(covariant _KineticShieldCubePainter oldDelegate) {
+    return oldDelegate.lineColor != lineColor ||
+        oldDelegate.accent != accent ||
         oldDelegate.isDark != isDark;
   }
 }
 
-/// Tarjeta de sección reutilizable con estilo Nordic Air (esquinas amplias,
-/// borde sutil y sombra atmosférica solo en modo claro).
+/// Tarjeta de sección reutilizable con estilo Kinetic Vault:
+/// superficie `#111316` (`#FFFFFF` en claro), radios `18px` y borde hairline `1px`.
 class LockboxSectionCard extends StatelessWidget {
   final String? title;
   final Widget child;
@@ -223,8 +248,8 @@ class LockboxSectionCard extends StatelessWidget {
         shape: RoundedRectangleBorder(
           borderRadius: AppRadius.lgAll,
           side: BorderSide(
-            color: colors.borderSubtle.withValues(alpha: isDark ? 0.65 : 0.85),
-            width: 0.9,
+            color: colors.borderSubtle,
+            width: 1.0,
           ),
         ),
         clipBehavior: Clip.antiAlias,
@@ -315,7 +340,7 @@ class LockboxAlertBanner extends StatelessWidget {
         decoration: BoxDecoration(
           color: bg,
           borderRadius: AppRadius.mdAll,
-          border: Border.all(color: fg.withValues(alpha: 0.35)),
+          border: Border.all(color: fg.withValues(alpha: 0.35), width: 1.0),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -340,7 +365,7 @@ class LockboxAlertBanner extends StatelessWidget {
   }
 }
 
-/// Píldora compacta con indicador luminoso para el estado de seguridad E2EE.
+/// Píldora compacta estilo Linear con indicador luminoso para estado local/E2EE.
 class SecurityStatusPill extends StatelessWidget {
   final String label;
   final Color color;
@@ -353,16 +378,17 @@ class SecurityStatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.lockboxColors;
     final textTheme = Theme.of(context).textTheme;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: context.isDarkTheme ? 0.14 : 0.11),
+        color: colors.inputSurface,
         borderRadius: AppRadius.pillAll,
         border: Border.all(
-          color: color.withValues(alpha: context.isDarkTheme ? 0.28 : 0.22),
-          width: 0.8,
+          color: colors.inputBorder,
+          width: 1.0,
         ),
       ),
       child: Row(
@@ -384,7 +410,7 @@ class SecurityStatusPill extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               maxLines: 1,
               style: textTheme.labelMedium?.copyWith(
-                color: color,
+                color: colors.textSecondary,
                 fontWeight: FontWeight.w600,
               ),
             ),

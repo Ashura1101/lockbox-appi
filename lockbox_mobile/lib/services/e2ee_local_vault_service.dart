@@ -821,6 +821,109 @@ class E2EELocalVaultService {
     return vault;
   }
 
+  /// Verifica en modo 100% solo lectura si [recoveryKeyHex] desenvuelve la
+  /// clave de la bóveda (`wrapped_vek_recovery`) actual sin escribir nada en
+  /// SQLite ni modificar la contraseña maestra ni ninguna credencial.
+  Future<bool> verifyRecoveryKey(String recoveryKeyHex) async {
+    if (!_isUnlocked || _isClosed || _vek == null) {
+      throw VaultException(
+        'La bóveda debe estar desbloqueada para verificar la Recovery Key.',
+      );
+    }
+
+    final recKeyClean =
+        recoveryKeyHex.trim().replaceAll(RegExp(r'[\s\-]'), '');
+    if (recKeyClean.length != 64 ||
+        !RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(recKeyClean)) {
+      throw const FormatException(
+        'La Recovery Key debe tener 64 caracteres hexadecimales.',
+      );
+    }
+
+    final rows = _db.select(
+      'SELECT usuario_id, username, wrapped_vek_recovery FROM local_user_context LIMIT 1',
+    );
+    if (rows.isEmpty) {
+      throw VaultException(
+        'No se encontró contexto de usuario en la base de datos local.',
+      );
+    }
+
+    final row = rows.first;
+    final usuarioId = row['usuario_id'] as String?;
+    final storedUsername = row['username'] as String?;
+    final wrappedRecJson = row['wrapped_vek_recovery'] as String?;
+    if (wrappedRecJson == null || wrappedRecJson.trim().isEmpty) {
+      throw VaultException(
+        'Esta bóveda local no tiene una Recovery Key configurada.',
+      );
+    }
+
+    final Map<String, dynamic> wrappedData;
+    final List<int> recNonce;
+    final List<int> recCt;
+    try {
+      wrappedData = json.decode(wrappedRecJson) as Map<String, dynamic>;
+      recNonce = _hexToBytes(wrappedData['nonce'] as String);
+      recCt = _hexToBytes(wrappedData['ciphertext'] as String);
+    } catch (e) {
+      throw VaultIntegrityException(
+        'Formato inválido de wrapped_vek_recovery: $e',
+      );
+    }
+
+    final candidates = <String>[];
+    for (final c in [
+      _username?.trim().toLowerCase() ?? '',
+      storedUsername?.trim().toLowerCase() ?? '',
+      usuarioId?.trim() ?? '',
+    ]) {
+      if (c.isNotEmpty && !candidates.contains(c)) {
+        candidates.add(c);
+      }
+    }
+
+    List<int>? recoveryKeyBytes;
+    List<int>? rkek;
+    List<int>? unwrapped;
+    try {
+      recoveryKeyBytes = _hexToBytes(recKeyClean);
+      rkek = await deriveRkekFromRecoveryKey(recoveryKeyBytes);
+
+      for (final cid in candidates) {
+        try {
+          unwrapped = await unwrapVekRecovery(recCt, recNonce, rkek, cid);
+          break;
+        } catch (_) {}
+      }
+
+      if (unwrapped == null) {
+        return false;
+      }
+
+      final currentVek = _vek!;
+      if (unwrapped.length != currentVek.length) {
+        return false;
+      }
+      var diff = 0;
+      for (var i = 0; i < currentVek.length; i++) {
+        diff |= unwrapped[i] ^ currentVek[i];
+      }
+      return diff == 0;
+    } finally {
+      void safeZero(List<int>? buf) {
+        if (buf == null) return;
+        try {
+          buf.fillRange(0, buf.length, 0);
+        } catch (_) {}
+      }
+
+      safeZero(recoveryKeyBytes);
+      safeZero(rkek);
+      safeZero(unwrapped);
+    }
+  }
+
   // ========================================================================
   // METADATOS CIFRADOS EN VAULT_META (CATEGORÍAS PERSONALIZADAS ZERO-KNOWLEDGE)
   // ========================================================================

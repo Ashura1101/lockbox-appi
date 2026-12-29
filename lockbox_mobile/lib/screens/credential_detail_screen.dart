@@ -9,15 +9,16 @@ import '../theme/app_colors.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/animated_copy_button.dart';
 import '../widgets/colored_secret_text.dart';
+import '../widgets/kinetic_vault_widgets.dart';
 import '../widgets/lockbox_section_card.dart';
 import '../widgets/password_strength.dart';
 import '../widgets/service_avatar.dart';
 import 'add_credential_screen.dart';
 
-/// Muestra los detalles completos de una credencial en el sistema "Nordic Air":
-/// tarjeta de cabecera con avatar compartido (`Hero`), bloque único de acceso
-/// sin redundancias, contraseña coloreada por tipo de carácter, fortaleza,
-/// notas cifradas, copiado seguro (30 s), edición en vivo y eliminación.
+/// Muestra los detalles completos de una credencial en el sistema Kinetic Vault:
+/// encabezado limpio con avatar compartido (`Hero`), tarjeta agrupada hairline
+/// para usuario y contraseña con resaltado sintáctico, fila bento de 2 columnas
+/// con métricas reales, notas cifradas y un único botón CTA inferior para copiar.
 class CredentialDetailScreen extends StatefulWidget {
   final Credential credential;
 
@@ -122,13 +123,22 @@ class _CredentialDetailScreenState extends State<CredentialDetailScreen> {
         cred.categoria != null && cred.categoria!.trim().isNotEmpty;
     final hasNotes = cred.notas != null && cred.notas!.trim().isNotEmpty;
 
+    final strength = evaluatePasswordStrength(cred.password);
+    final entropyBits = estimatePasswordEntropyBits(cred.password);
+    final strengthColor = switch (strength.label) {
+      'Fuerte' => colors.success,
+      'Media' => colors.warning,
+      'Débil' => colors.danger,
+      _ => colors.textTertiary,
+    };
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Detalle de credencial'),
         actions: [
           IconButton(
             tooltip: 'Editar credencial',
-            icon: Icon(Icons.edit_outlined, color: colors.brandPrimary),
+            icon: Icon(Icons.edit_outlined, color: colors.textSecondary),
             onPressed: _isDeleting ? null : () => _edit(cred),
           ),
           IconButton(
@@ -150,9 +160,9 @@ class _CredentialDetailScreenState extends State<CredentialDetailScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Hero Header Card
-                    LockboxSectionCard(
-                      padding: const EdgeInsets.all(AppSpacing.lg),
+                    // Encabezado limpio con servicio + avatar Hero
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.md),
                       child: Row(
                         children: [
                           ServiceAvatar(
@@ -168,7 +178,7 @@ class _CredentialDetailScreenState extends State<CredentialDetailScreen> {
                               children: [
                                 Text(
                                   cred.sitioWeb,
-                                  style: textTheme.titleLarge,
+                                  style: textTheme.headlineSmall,
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
@@ -178,42 +188,20 @@ class _CredentialDetailScreenState extends State<CredentialDetailScreen> {
                                     color: colors.textSecondary,
                                   ),
                                 ),
-                                if (hasCategory) ...[
-                                  const SizedBox(height: AppSpacing.xs),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: colors.brandContainer,
-                                      borderRadius: AppRadius.pillAll,
-                                    ),
-                                    child: Text(
-                                      cred.categoria!,
-                                      style: textTheme.labelMedium?.copyWith(
-                                        color: colors.onBrandContainer,
-                                        fontSize: 11.5,
-                                      ),
-                                    ),
-                                  ),
-                                ],
                               ],
                             ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.lg),
-                    // Bloque único de acceso sin redundancias
+                    // Tarjeta agrupada hairline: Usuario y Contraseña
                     LockboxSectionCard(
-                      title: 'Acceso',
                       padding: EdgeInsets.zero,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           _DetailRow(
-                            label: 'Usuario / correo',
+                            label: 'Usuario',
                             value: cred.loginUser,
                             icon: Icons.person_outline_rounded,
                             onCopy: () =>
@@ -223,8 +211,8 @@ class _CredentialDetailScreenState extends State<CredentialDetailScreen> {
                           Padding(
                             padding: const EdgeInsets.fromLTRB(
                               AppSpacing.md,
-                              AppSpacing.sm + 2,
-                              AppSpacing.xs,
+                              AppSpacing.sm,
+                              AppSpacing.xxs,
                               AppSpacing.md,
                             ),
                             child: Column(
@@ -233,9 +221,9 @@ class _CredentialDetailScreenState extends State<CredentialDetailScreen> {
                                 Row(
                                   children: [
                                     Icon(
-                                      Icons.key_rounded,
+                                      Icons.key_outlined,
                                       size: 15,
-                                      color: colors.brandPrimary,
+                                      color: colors.textSecondary,
                                     ),
                                     const SizedBox(width: 6),
                                     Expanded(
@@ -246,9 +234,33 @@ class _CredentialDetailScreenState extends State<CredentialDetailScreen> {
                                         style: textTheme.labelMedium,
                                       ),
                                     ),
+                                    TextButton.icon(
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: colors.brandPrimary,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: AppSpacing.xs,
+                                          vertical: 4,
+                                        ),
+                                        minimumSize: const Size(
+                                          AppSizes.minTouchTarget,
+                                          AppSizes.minTouchTarget,
+                                        ),
+                                      ),
+                                      icon: Icon(
+                                        _obscure
+                                            ? Icons.visibility_outlined
+                                            : Icons.visibility_off_outlined,
+                                        size: 18,
+                                      ),
+                                      label: Text(
+                                        _obscure ? 'Mostrar' : 'Ocultar',
+                                      ),
+                                      onPressed: () =>
+                                          setState(() => _obscure = !_obscure),
+                                    ),
                                   ],
                                 ),
-                                const SizedBox(height: AppSpacing.xs),
+                                const SizedBox(height: AppSpacing.xxs),
                                 Container(
                                   width: double.infinity,
                                   padding: const EdgeInsets.only(
@@ -261,8 +273,8 @@ class _CredentialDetailScreenState extends State<CredentialDetailScreen> {
                                     color: colors.monoSurface,
                                     borderRadius: AppRadius.mdAll,
                                     border: Border.all(
-                                      color: colors.borderSubtle
-                                          .withValues(alpha: 0.7),
+                                      color: colors.borderSubtle,
+                                      width: 1.0,
                                     ),
                                   ),
                                   child: Row(
@@ -298,22 +310,54 @@ class _CredentialDetailScreenState extends State<CredentialDetailScreen> {
                                     ],
                                   ),
                                 ),
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                    right: AppSpacing.xs,
-                                  ),
-                                  child: PasswordStrengthIndicator(
-                                    password: cred.password,
-                                  ),
-                                ),
                               ],
                             ),
                           ),
                         ],
                       ),
                     ),
+                    const SizedBox(height: AppSpacing.sm),
+                    // Fila bento de 2 columnas con métricas y atributos reales
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: KineticBentoMetricTile(
+                              label: 'Fortaleza',
+                              value: '${entropyBits.round()} bits',
+                              badge: SecurityStatusPill(
+                                label: strength.label,
+                                color: strengthColor,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: KineticBentoMetricTile(
+                              label: 'Categoría',
+                              value: hasCategory
+                                  ? cred.categoria!.trim()
+                                  : 'General',
+                              isMonoValue: false,
+                              badge: Text(
+                                '${cred.password.length} caracteres',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.monoTextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                  letterSpacing: 0.1,
+                                  color: colors.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                     if (hasNotes) ...[
-                      const SizedBox(height: AppSpacing.lg),
+                      const SizedBox(height: AppSpacing.sm),
                       LockboxSectionCard(
                         title: 'Notas cifradas',
                         padding: EdgeInsets.zero,
@@ -338,8 +382,8 @@ class _CredentialDetailScreenState extends State<CredentialDetailScreen> {
             color: colors.background,
             border: Border(
               top: BorderSide(
-                color: colors.borderSubtle.withValues(alpha: 0.45),
-                width: 0.8,
+                color: colors.borderSubtle,
+                width: 1.0,
               ),
             ),
           ),
@@ -353,67 +397,13 @@ class _CredentialDetailScreenState extends State<CredentialDetailScreen> {
               constraints: const BoxConstraints(
                 maxWidth: AppBreakpoints.detailMaxWidth,
               ),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final showButton = OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      side: BorderSide(color: colors.brandPrimary),
-                      foregroundColor: colors.textPrimary,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.sm,
-                      ),
-                      minimumSize: const Size(
-                        AppSizes.minTouchTarget,
-                        AppSizes.buttonHeight,
-                      ),
-                    ),
-                    icon: Icon(
-                      _obscure
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined,
-                    ),
-                    label: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(_obscure ? 'Mostrar' : 'Ocultar'),
-                    ),
-                    onPressed: () => setState(() => _obscure = !_obscure),
-                  );
-
-                  final copyButton = FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.sm,
-                      ),
-                    ),
-                    icon: const Icon(Icons.copy_rounded),
-                    label: const FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text('Copiar clave'),
-                    ),
-                    onPressed: () =>
-                        _copy(cred.password, label: 'Contraseña'),
-                  );
-
-                  if (constraints.maxWidth >= 280) {
-                    return Row(
-                      children: [
-                        Expanded(child: showButton),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(child: copyButton),
-                      ],
-                    );
-                  }
-
-                  return Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      showButton,
-                      const SizedBox(height: AppSpacing.sm),
-                      copyButton,
-                    ],
-                  );
-                },
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  icon: const Icon(Icons.copy_rounded, size: 19),
+                  label: const Text('Copiar clave'),
+                  onPressed: () => _copy(cred.password, label: 'Contraseña'),
+                ),
               ),
             ),
           ),
@@ -453,7 +443,7 @@ class _DetailRow extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(icon, size: 15, color: colors.brandPrimary),
+              Icon(icon, size: 15, color: colors.textSecondary),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(

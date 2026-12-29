@@ -1,8 +1,12 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 /// Observa el ciclo de vida de la app y dispara un auto-lock de la bóveda
 /// cuando el usuario regresa después de haber estado en background más de
-/// [_lockThreshold].
+/// [lockThreshold].
+///
+/// En móvil usa [mobileLockThreshold] (30 s) y en escritorio usa
+/// [desktopLockThreshold] (10 min).
 ///
 /// Esto evita falsos positivos de bloqueo cuando `local_auth` u otro plugin
 /// nativo (pickers, share) abren una Activity por encima de Flutter durante
@@ -11,13 +15,41 @@ class LockboxLifecycleObserver extends WidgetsBindingObserver {
   /// Callback que se ejecuta para bloquear la bóveda.
   final VoidCallback onLock;
 
+  /// Tiempo mínimo en background para disparar el auto-lock.
+  final Duration lockThreshold;
+
+  final DateTime Function() _nowProvider;
+
   /// Instante en que la app pasó a segundo plano.
   DateTime? _pausedAt;
 
-  /// Tiempo mínimo en background para disparar el auto-lock.
-  static const _lockThreshold = Duration(seconds: 15);
+  /// Umbral de auto-lock en móvil (Android / iOS).
+  static const Duration mobileLockThreshold = Duration(seconds: 30);
 
-  LockboxLifecycleObserver({required this.onLock});
+  /// Umbral de auto-lock en escritorio (Windows / Linux / macOS).
+  static const Duration desktopLockThreshold = Duration(minutes: 10);
+
+  /// Devuelve el umbral de auto-lock por defecto según [platform].
+  static Duration defaultLockThresholdForPlatform(TargetPlatform platform) {
+    switch (platform) {
+      case TargetPlatform.windows:
+      case TargetPlatform.linux:
+      case TargetPlatform.macOS:
+        return desktopLockThreshold;
+      case TargetPlatform.android:
+      case TargetPlatform.iOS:
+      case TargetPlatform.fuchsia:
+        return mobileLockThreshold;
+    }
+  }
+
+  LockboxLifecycleObserver({
+    required this.onLock,
+    Duration? lockThreshold,
+    DateTime Function()? nowProvider,
+  })  : lockThreshold =
+            lockThreshold ?? defaultLockThresholdForPlatform(defaultTargetPlatform),
+        _nowProvider = nowProvider ?? DateTime.now;
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -27,12 +59,12 @@ class LockboxLifecycleObserver extends WidgetsBindingObserver {
         // `inactive` se dispara también al abrir prompts nativos (biometría,
         // pickers). Se registra el instante pero NO se bloquea de inmediato
         // para no interrumpir esos flujos.
-        _pausedAt ??= DateTime.now();
+        _pausedAt ??= _nowProvider();
         break;
 
       case AppLifecycleState.resumed:
         if (_pausedAt != null &&
-            DateTime.now().difference(_pausedAt!) > _lockThreshold) {
+            _nowProvider().difference(_pausedAt!) > lockThreshold) {
           onLock(); // Vuelve a pedir PIN/huella.
         }
         _pausedAt = null;

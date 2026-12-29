@@ -262,7 +262,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                                 child:
                                                     CircularProgressIndicator(
                                                   strokeWidth: 2.2,
-                                                  color: colors.onBrandPrimary,
+                                                  color: colors.onCtaPrimary,
                                                 ),
                                               )
                                             : const Text('Crear cuenta E2EE'),

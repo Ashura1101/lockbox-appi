@@ -23,17 +23,33 @@ Future<String?> showPasswordGeneratorDialog(BuildContext context) {
 
 enum _GeneratorMode { random, passphrase }
 
-/// Diálogo interactivo para generar contraseñas aleatorias o frases temáticas
-/// seguras de forma configurable.
-class PasswordGeneratorDialog extends StatefulWidget {
-  const PasswordGeneratorDialog({super.key});
+/// Contenido interactivo reutilizable del generador Kinetic Vault (usado tanto
+/// en el diálogo modal como en la pestaña Generador del dock principal).
+class KineticPasswordGeneratorContent extends StatefulWidget {
+  final String primaryActionLabel;
+  final IconData? primaryActionIcon;
+  final ValueChanged<String> onPrimaryAction;
+  final ValueChanged<bool>? onValidityChanged;
+  final VoidCallback? onCancel;
+  final bool isEmbeddedTab;
+
+  const KineticPasswordGeneratorContent({
+    super.key,
+    required this.primaryActionLabel,
+    this.primaryActionIcon,
+    required this.onPrimaryAction,
+    this.onValidityChanged,
+    this.onCancel,
+    this.isEmbeddedTab = false,
+  });
 
   @override
-  State<PasswordGeneratorDialog> createState() =>
-      _PasswordGeneratorDialogState();
+  State<KineticPasswordGeneratorContent> createState() =>
+      _KineticPasswordGeneratorContentState();
 }
 
-class _PasswordGeneratorDialogState extends State<PasswordGeneratorDialog> {
+class _KineticPasswordGeneratorContentState
+    extends State<KineticPasswordGeneratorContent> {
   static const String _upper = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   static const String _lower = 'abcdefghijklmnopqrstuvwxyz';
   static const String _digits = '0123456789';
@@ -89,9 +105,19 @@ class _PasswordGeneratorDialogState extends State<PasswordGeneratorDialog> {
     return buffer.toString();
   }
 
+  void _notifyValidity() {
+    final cb = widget.onValidityChanged;
+    if (cb == null) return;
+    final valid = _mode == _GeneratorMode.random
+        ? _charset.isNotEmpty
+        : _customWordError == null;
+    cb(valid);
+  }
+
   void _refresh() {
     HapticFeedback.selectionClick();
     setState(() => _password = _generate());
+    _notifyValidity();
   }
 
   void _updatePassphraseOptions(
@@ -105,6 +131,7 @@ class _PasswordGeneratorDialogState extends State<PasswordGeneratorDialog> {
       _passphraseOptions = nextOptions;
       _passphraseResult = _passphraseGenerator.generate(nextOptions);
     });
+    _notifyValidity();
   }
 
   void _refreshPassphrase() {
@@ -129,6 +156,7 @@ class _PasswordGeneratorDialogState extends State<PasswordGeneratorDialog> {
     final error = PassphraseGenerator.validateCustomWord(value);
     if (error != null) {
       setState(() => _customWordError = error);
+      _notifyValidity();
       return;
     }
     final nextOptions = value.isEmpty
@@ -139,6 +167,7 @@ class _PasswordGeneratorDialogState extends State<PasswordGeneratorDialog> {
       _passphraseOptions = nextOptions;
       _passphraseResult = _passphraseGenerator.generate(nextOptions);
     });
+    _notifyValidity();
   }
 
   void _clearCustomWord() {
@@ -171,96 +200,152 @@ class _PasswordGeneratorDialogState extends State<PasswordGeneratorDialog> {
   @override
   Widget build(BuildContext context) {
     final colors = context.lockboxColors;
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    final isWide = screenWidth >= 600;
     final hasRandomSelection = _charset.isNotEmpty;
     final canUseResult = _mode == _GeneratorMode.random
         ? hasRandomSelection
         : _customWordError == null;
+    final activeSecret = _mode == _GeneratorMode.random
+        ? _password
+        : _passphraseResult.passphrase;
 
-    return AlertDialog(
-      scrollable: true,
-      insetPadding: isWide
-          ? const EdgeInsets.symmetric(horizontal: 40, vertical: 24)
-          : const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      actionsOverflowAlignment: OverflowBarAlignment.end,
-      actionsOverflowButtonSpacing: AppSpacing.xs,
-      title: Row(
-        children: [
-          Icon(Icons.auto_awesome_rounded, color: colors.brandPrimary, size: 22),
-          const SizedBox(width: AppSpacing.xs),
-          const Expanded(child: Text('Generador de contraseñas')),
-        ],
-      ),
-      content: SizedBox(
-        width: isWide ? 480 : double.maxFinite,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              width: double.infinity,
-              child: SegmentedButton<_GeneratorMode>(
-                showSelectedIcon: false,
-                style: const ButtonStyle(
-                  padding: WidgetStatePropertyAll(
-                    EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-                  ),
-                  minimumSize: WidgetStatePropertyAll(Size(0, 36)),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  visualDensity: VisualDensity.compact,
-                  shape: WidgetStatePropertyAll(
-                    RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
-                  ),
-                ),
-                segments: const [
-                  ButtonSegment<_GeneratorMode>(
-                    value: _GeneratorMode.random,
-                    label: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text('Aleatoria'),
-                    ),
-                  ),
-                  ButtonSegment<_GeneratorMode>(
-                    value: _GeneratorMode.passphrase,
-                    label: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text('Frase temática'),
-                    ),
-                  ),
-                ],
-                selected: {_mode},
-                onSelectionChanged: (selection) {
-                  HapticFeedback.selectionClick();
-                  setState(() => _mode = selection.first);
-                },
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Hero card superior con contraseña grande a color y botón regenerar
+        _buildHeroSecretCard(
+          colors: colors,
+          secret: activeSecret,
+          enabled: _mode == _GeneratorMode.random
+              ? hasRandomSelection
+              : _customWordError == null,
+          tooltip: _mode == _GeneratorMode.random
+              ? 'Regenerar'
+              : 'Regenerar frase',
+          onRefresh: _mode == _GeneratorMode.random
+              ? (hasRandomSelection ? _refresh : null)
+              : (_customWordError == null ? _refreshPassphrase : null),
+          isErrorBorder:
+              _mode == _GeneratorMode.passphrase && _customWordError != null,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        // Selector segmentado pill (Aleatoria | Frase temática)
+        SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<_GeneratorMode>(
+            showSelectedIcon: false,
+            style: const ButtonStyle(
+              padding: WidgetStatePropertyAll(
+                EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+              ),
+              minimumSize: WidgetStatePropertyAll(Size(0, 40)),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: VisualDensity.compact,
+              shape: WidgetStatePropertyAll(
+                RoundedRectangleBorder(borderRadius: AppRadius.pillAll),
               ),
             ),
-            const SizedBox(height: AppSpacing.sm),
-            if (_mode == _GeneratorMode.random)
-              _buildRandomModeContent(colors, hasRandomSelection)
-            else
-              _buildPassphraseModeContent(colors),
-          ],
+            segments: const [
+              ButtonSegment<_GeneratorMode>(
+                value: _GeneratorMode.random,
+                label: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('Aleatoria'),
+                ),
+              ),
+              ButtonSegment<_GeneratorMode>(
+                value: _GeneratorMode.passphrase,
+                label: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('Frase temática'),
+                ),
+              ),
+            ],
+            selected: {_mode},
+            onSelectionChanged: (selection) {
+              HapticFeedback.selectionClick();
+              setState(() => _mode = selection.first);
+              _notifyValidity();
+            },
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        if (_mode == _GeneratorMode.random)
+          _buildRandomModeContent(colors, hasRandomSelection)
+        else
+          _buildPassphraseModeContent(colors),
+        if (widget.isEmbeddedTab) ...[
+          const SizedBox(height: AppSpacing.md),
+          FilledButton.icon(
+            onPressed:
+                canUseResult ? () => widget.onPrimaryAction(activeSecret) : null,
+            icon: Icon(widget.primaryActionIcon ?? Icons.copy_rounded, size: 19),
+            label: Text(widget.primaryActionLabel),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildHeroSecretCard({
+    required LockboxColors colors,
+    required String secret,
+    required bool enabled,
+    required String tooltip,
+    required VoidCallback? onRefresh,
+    required bool isErrorBorder,
+  }) {
+    final isCompactScreen = MediaQuery.sizeOf(context).width < 380;
+    final fontSize = widget.isEmbeddedTab
+        ? (isCompactScreen ? 16.5 : 18.5)
+        : (isCompactScreen ? 14.5 : 16.0);
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.sm + 2,
+        AppSpacing.xxs,
+        AppSpacing.sm + 2,
+      ),
+      decoration: BoxDecoration(
+        color: colors.monoSurface,
+        borderRadius: AppRadius.lgAll,
+        border: Border.all(
+          color: isErrorBorder
+              ? colors.danger.withValues(alpha: 0.65)
+              : colors.borderSubtle,
+          width: 1.0,
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancelar'),
-        ),
-        FilledButton(
-          onPressed: canUseResult
-              ? () => Navigator.pop(
-                    context,
-                    _mode == _GeneratorMode.random
-                        ? _password
-                        : _passphraseResult.passphrase,
+      child: Row(
+        children: [
+          Expanded(
+            child: enabled
+                ? ColoredSecretText(
+                    secret,
+                    fontSize: fontSize,
+                    letterSpacing: widget.isEmbeddedTab ? 0.55 : 0.4,
                   )
-              : null,
-          child: const Text('Usar esta contraseña'),
-        ),
-      ],
+                : SelectableText(
+                    'Selecciona al menos un grupo',
+                    style: context.monoTextStyle(
+                      fontSize: 14,
+                      letterSpacing: 0.2,
+                      color: colors.textTertiary,
+                    ),
+                  ),
+          ),
+          IconButton(
+            tooltip: tooltip,
+            icon: Icon(
+              Icons.refresh_rounded,
+              color: enabled ? colors.textSecondary : colors.textTertiary,
+            ),
+            onPressed: onRefresh,
+          ),
+        ],
+      ),
     );
   }
 
@@ -268,84 +353,54 @@ class _PasswordGeneratorDialogState extends State<PasswordGeneratorDialog> {
     LockboxColors colors,
     bool hasSelection,
   ) {
+    final textTheme = Theme.of(context).textTheme;
+    final bits = hasSelection ? estimatePasswordEntropyBits(_password) : 0.0;
+    final strength = evaluatePasswordStrength(_password);
+    final strengthColor = switch (strength.label) {
+      'Fuerte' => colors.success,
+      'Media' => colors.warning,
+      'Débil' => colors.danger,
+      _ => colors.textTertiary,
+    };
+
     return Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.sm + 2,
-            AppSpacing.sm,
-            AppSpacing.xxs,
-            AppSpacing.sm,
-          ),
-          decoration: BoxDecoration(
-            color: colors.monoSurface,
-            borderRadius: AppRadius.mdAll,
-            border: Border.all(
-              color: hasSelection
-                  ? colors.brandPrimary.withValues(alpha: 0.35)
-                  : colors.borderSubtle,
-            ),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: hasSelection
-                    ? ColoredSecretText(
-                        _password,
-                        fontSize: 15.5,
-                        letterSpacing: 0.6,
-                      )
-                    : SelectableText(
-                        'Selecciona al menos un grupo',
-                        style: context.monoTextStyle(
-                          fontSize: 14.5,
-                          letterSpacing: 0.2,
-                          color: colors.textTertiary,
-                        ),
-                      ),
-              ),
-              IconButton(
-                tooltip: 'Regenerar',
-                icon: Icon(
-                  Icons.refresh_rounded,
-                  color:
-                      hasSelection ? colors.brandPrimary : colors.textTertiary,
-                ),
-                onPressed: hasSelection ? _refresh : null,
-              ),
-            ],
-          ),
-        ),
-        PasswordStrengthIndicator(password: _password),
-        const SizedBox(height: AppSpacing.xs),
-        _buildSliderField(
-          colors: colors,
-          label: 'Longitud:',
-          value: _length,
-          min: 8,
-          max: 64,
-          divisions: 56,
-          displayValue: _length.round().toString(),
-          onChanged: (value) {
-            setState(() {
-              _length = value;
-              _password = _generate();
-            });
-          },
-        ),
-        const SizedBox(height: AppSpacing.xs),
+        // Tarjeta unificada de opciones (slider + switches)
         Material(
-          color: colors.surfaceSubtle,
+          color: colors.surfaceCard,
           shape: RoundedRectangleBorder(
-            borderRadius: AppRadius.mdAll,
-            side: BorderSide(color: colors.borderSubtle),
+            borderRadius: AppRadius.lgAll,
+            side: BorderSide(color: colors.borderSubtle, width: 1.0),
           ),
           clipBehavior: Clip.antiAlias,
           child: Column(
             children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  AppSpacing.sm,
+                  AppSpacing.md,
+                  AppSpacing.xs,
+                ),
+                child: _buildSliderField(
+                  colors: colors,
+                  label: 'Longitud:',
+                  value: _length,
+                  min: 8,
+                  max: 64,
+                  divisions: 56,
+                  displayValue: _length.round().toString(),
+                  onChanged: (value) {
+                    setState(() {
+                      _length = value;
+                      _password = _generate();
+                    });
+                  },
+                ),
+              ),
+              const Divider(height: 1),
               SwitchListTile(
                 dense: true,
                 visualDensity: VisualDensity.compact,
@@ -392,13 +447,25 @@ class _PasswordGeneratorDialogState extends State<PasswordGeneratorDialog> {
             ],
           ),
         ),
+        const SizedBox(height: AppSpacing.xs),
+        PasswordStrengthIndicator(password: _password),
+        if (hasSelection) ...[
+          const SizedBox(height: 4),
+          Text(
+            '${strength.label} · ${bits.round()} bits',
+            textAlign: TextAlign.center,
+            style: textTheme.labelMedium?.copyWith(
+              color: strengthColor,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
       ],
     );
   }
 
   Widget _buildPassphraseModeContent(LockboxColors colors) {
     final textTheme = Theme.of(context).textTheme;
-    final canRefresh = _customWordError == null;
     final canAddWord =
         _passphraseOptions.wordCount < PassphraseGenerator.maxWordCount;
 
@@ -406,43 +473,6 @@ class _PasswordGeneratorDialogState extends State<PasswordGeneratorDialog> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.sm + 2,
-            AppSpacing.sm,
-            AppSpacing.xxs,
-            AppSpacing.sm,
-          ),
-          decoration: BoxDecoration(
-            color: colors.monoSurface,
-            borderRadius: AppRadius.mdAll,
-            border: Border.all(
-              color: canRefresh
-                  ? colors.brandPrimary.withValues(alpha: 0.35)
-                  : colors.danger.withValues(alpha: 0.5),
-            ),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: ColoredSecretText(
-                  _passphraseResult.passphrase,
-                  fontSize: 15,
-                  letterSpacing: 0.35,
-                ),
-              ),
-              IconButton(
-                tooltip: 'Regenerar frase',
-                icon: Icon(
-                  Icons.refresh_rounded,
-                  color: canRefresh ? colors.brandPrimary : colors.textTertiary,
-                ),
-                onPressed: canRefresh ? _refreshPassphrase : null,
-              ),
-            ],
-          ),
-        ),
         EntropyStrengthIndicator(
           entropyBits: _passphraseResult.entropyBits,
           canAddWord: canAddWord,
@@ -485,25 +515,38 @@ class _PasswordGeneratorDialogState extends State<PasswordGeneratorDialog> {
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
-        _buildSliderField(
-          colors: colors,
-          label: 'Palabras:',
-          value: _passphraseOptions.wordCount.toDouble(),
-          min: PassphraseGenerator.minWordCount.toDouble(),
-          max: PassphraseGenerator.maxWordCount.toDouble(),
-          divisions: PassphraseGenerator.maxWordCount -
-              PassphraseGenerator.minWordCount,
-          displayValue: _passphraseOptions.wordCount.toString(),
-          onChanged: _customWordError != null
-              ? null
-              : (value) {
-                  _updatePassphraseOptions(
-                    _passphraseOptions.copyWith(wordCount: value.round()),
-                    haptic: false,
-                  );
-                },
+        Container(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            AppSpacing.sm,
+            AppSpacing.md,
+            AppSpacing.xs,
+          ),
+          decoration: BoxDecoration(
+            color: colors.surfaceCard,
+            borderRadius: AppRadius.lgAll,
+            border: Border.all(color: colors.borderSubtle, width: 1.0),
+          ),
+          child: _buildSliderField(
+            colors: colors,
+            label: 'Palabras:',
+            value: _passphraseOptions.wordCount.toDouble(),
+            min: PassphraseGenerator.minWordCount.toDouble(),
+            max: PassphraseGenerator.maxWordCount.toDouble(),
+            divisions: PassphraseGenerator.maxWordCount -
+                PassphraseGenerator.minWordCount,
+            displayValue: _passphraseOptions.wordCount.toString(),
+            onChanged: _customWordError != null
+                ? null
+                : (value) {
+                    _updatePassphraseOptions(
+                      _passphraseOptions.copyWith(wordCount: value.round()),
+                      haptic: false,
+                    );
+                  },
+          ),
         ),
-        const SizedBox(height: AppSpacing.xs),
+        const SizedBox(height: AppSpacing.sm),
         Text('Separador', style: textTheme.labelMedium),
         const SizedBox(height: AppSpacing.xs),
         Wrap(
@@ -547,10 +590,10 @@ class _PasswordGeneratorDialogState extends State<PasswordGeneratorDialog> {
         ),
         const SizedBox(height: AppSpacing.sm),
         Material(
-          color: colors.surfaceSubtle,
+          color: colors.surfaceCard,
           shape: RoundedRectangleBorder(
-            borderRadius: AppRadius.mdAll,
-            side: BorderSide(color: colors.borderSubtle),
+            borderRadius: AppRadius.lgAll,
+            side: BorderSide(color: colors.borderSubtle, width: 1.0),
           ),
           clipBehavior: Clip.antiAlias,
           child: Column(
@@ -623,21 +666,26 @@ class _PasswordGeneratorDialogState extends State<PasswordGeneratorDialog> {
     final textTheme = Theme.of(context).textTheme;
     final labelWidget = Text(
       label,
-      style: textTheme.labelMedium?.copyWith(fontSize: 13.5),
+      style: textTheme.labelMedium?.copyWith(
+        fontSize: 13.5,
+        color: colors.textPrimary,
+      ),
     );
     final badge = Container(
       width: 40,
       padding: const EdgeInsets.symmetric(vertical: 4),
       decoration: BoxDecoration(
-        color: colors.brandContainer,
+        color: colors.inputSurface,
         borderRadius: AppRadius.smAll,
+        border: Border.all(color: colors.inputBorder, width: 1.0),
       ),
       child: Text(
         displayValue,
         textAlign: TextAlign.center,
-        style: textTheme.labelLarge?.copyWith(
-          color: colors.onBrandContainer,
-          fontFeatures: const [FontFeature.tabularFigures()],
+        style: context.monoTextStyle(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w700,
+          color: colors.brandPrimary,
         ),
       ),
     );
@@ -673,6 +721,78 @@ class _PasswordGeneratorDialogState extends State<PasswordGeneratorDialog> {
         const SizedBox(width: AppSpacing.xs),
         Expanded(child: slider),
         badge,
+      ],
+    );
+  }
+}
+
+/// Diálogo interactivo para generar contraseñas aleatorias o frases temáticas
+/// seguras de forma configurable.
+class PasswordGeneratorDialog extends StatefulWidget {
+  const PasswordGeneratorDialog({super.key});
+
+  @override
+  State<PasswordGeneratorDialog> createState() =>
+      _PasswordGeneratorDialogState();
+}
+
+class _PasswordGeneratorDialogState extends State<PasswordGeneratorDialog> {
+  final GlobalKey<_KineticPasswordGeneratorContentState> _contentKey =
+      GlobalKey<_KineticPasswordGeneratorContentState>();
+  bool _canUse = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.lockboxColors;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isWide = screenWidth >= 600;
+
+    return AlertDialog(
+      scrollable: true,
+      insetPadding: isWide
+          ? const EdgeInsets.symmetric(horizontal: 40, vertical: 24)
+          : const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      actionsOverflowAlignment: OverflowBarAlignment.end,
+      actionsOverflowButtonSpacing: AppSpacing.xs,
+      title: Row(
+        children: [
+          Icon(Icons.auto_awesome_rounded, color: colors.brandPrimary, size: 22),
+          const SizedBox(width: AppSpacing.xs),
+          const Expanded(child: Text('Generador de contraseñas')),
+        ],
+      ),
+      content: SizedBox(
+        width: isWide ? 480 : double.maxFinite,
+        child: KineticPasswordGeneratorContent(
+          key: _contentKey,
+          primaryActionLabel: 'Usar esta contraseña',
+          onPrimaryAction: (secret) => Navigator.pop(context, secret),
+          onValidityChanged: (valid) {
+            if (mounted && _canUse != valid) {
+              setState(() => _canUse = valid);
+            }
+          },
+          isEmbeddedTab: false,
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: _canUse
+              ? () {
+                  final st = _contentKey.currentState;
+                  if (st == null) return;
+                  final result = st._mode == _GeneratorMode.random
+                      ? st._password
+                      : st._passphraseResult.passphrase;
+                  Navigator.pop(context, result);
+                }
+              : null,
+          child: const Text('Usar esta contraseña'),
+        ),
       ],
     );
   }

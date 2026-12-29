@@ -1005,6 +1005,18 @@ class E2EEClientService {
     );
   }
 
+  /// Comprueba en modo 100% solo lectura si [recoveryKeyHex] corresponde a
+  /// la bóveda local actualmente desbloqueada.
+  Future<bool> verifyRecoveryKey(String recoveryKeyHex) async {
+    final v = _vault;
+    if (v == null || !v.isUnlocked) {
+      throw E2EEClientException(
+        'La bóveda debe estar desbloqueada para verificar la Recovery Key.',
+      );
+    }
+    return await v.verifyRecoveryKey(recoveryKeyHex);
+  }
+
   // ========================================================================
   // 5. MIGRACIÓN DE CUENTA LEGADA A E2EE
   // ========================================================================

@@ -24,7 +24,7 @@ class _LockboxPageTransitionsBuilder extends PageTransitionsBuilder {
       opacity: curved,
       child: SlideTransition(
         position: Tween<Offset>(
-          begin: const Offset(0, 0.025),
+          begin: const Offset(0, 0.02),
           end: Offset.zero,
         ).animate(curved),
         child: child,
@@ -33,7 +33,7 @@ class _LockboxPageTransitionsBuilder extends PageTransitionsBuilder {
   }
 }
 
-/// Sistema de temas Material 3 centralizado para Lockbox ("Nordic Air").
+/// Sistema de temas Material 3 centralizado para Lockbox ("Kinetic Vault").
 abstract final class LockboxTheme {
   static ThemeData dark() => _build(
         brightness: Brightness.dark,
@@ -73,7 +73,7 @@ abstract final class LockboxTheme {
       onSurface: colors.textPrimary,
       onSurfaceVariant: colors.textSecondary,
       outline: colors.borderSubtle,
-      outlineVariant: colors.borderSubtle.withValues(alpha: 0.55),
+      outlineVariant: colors.borderSubtle.withValues(alpha: 0.7),
       surfaceContainerLowest: colors.background,
       surfaceContainerLow: colors.surfaceSubtle,
       surfaceContainer: colors.surfaceCard,
@@ -94,32 +94,32 @@ abstract final class LockboxTheme {
         fontFamily: AppTypography.sansFamily,
         color: colors.textPrimary,
         fontSize: 28,
-        fontWeight: FontWeight.w800,
-        letterSpacing: -0.6,
-        height: 1.18,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.7, // ~ -0.025em
+        height: 1.16,
       ),
       headlineSmall: baseText.headlineSmall?.copyWith(
         fontFamily: AppTypography.sansFamily,
         color: colors.textPrimary,
         fontSize: 22,
         fontWeight: FontWeight.w700,
-        letterSpacing: -0.35,
-        height: 1.24,
+        letterSpacing: -0.55, // ~ -0.025em
+        height: 1.22,
       ),
       titleLarge: baseText.titleLarge?.copyWith(
         fontFamily: AppTypography.sansFamily,
         color: colors.textPrimary,
         fontSize: 20,
         fontWeight: FontWeight.w700,
-        letterSpacing: -0.25,
-        height: 1.25,
+        letterSpacing: -0.5, // ~ -0.025em
+        height: 1.24,
       ),
       titleMedium: baseText.titleMedium?.copyWith(
         fontFamily: AppTypography.sansFamily,
         color: colors.textPrimary,
         fontSize: 16,
         fontWeight: FontWeight.w600,
-        letterSpacing: -0.1,
+        letterSpacing: -0.2,
         height: 1.3,
       ),
       titleSmall: baseText.titleSmall?.copyWith(
@@ -127,31 +127,32 @@ abstract final class LockboxTheme {
         color: colors.textSecondary,
         fontSize: 14,
         fontWeight: FontWeight.w600,
+        letterSpacing: -0.1,
         height: 1.3,
       ),
       bodyLarge: baseText.bodyLarge?.copyWith(
         fontFamily: AppTypography.sansFamily,
         color: colors.textPrimary,
         fontSize: 15.5,
-        height: 1.45,
+        height: 1.44,
       ),
       bodyMedium: baseText.bodyMedium?.copyWith(
         fontFamily: AppTypography.sansFamily,
         color: colors.textPrimary,
         fontSize: 14,
-        height: 1.45,
+        height: 1.44,
       ),
       bodySmall: baseText.bodySmall?.copyWith(
         fontFamily: AppTypography.sansFamily,
         color: colors.textSecondary,
         fontSize: 12.5,
-        height: 1.4,
+        height: 1.38,
       ),
       labelLarge: baseText.labelLarge?.copyWith(
         fontFamily: AppTypography.sansFamily,
         fontSize: 14,
         fontWeight: FontWeight.w600,
-        letterSpacing: 0.1,
+        letterSpacing: 0.05,
       ),
       labelMedium: baseText.labelMedium?.copyWith(
         fontFamily: AppTypography.sansFamily,
@@ -164,8 +165,8 @@ abstract final class LockboxTheme {
         fontFamily: AppTypography.sansFamily,
         color: colors.textTertiary,
         fontSize: 11,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.9,
+        fontWeight: FontWeight.w600,
+        letterSpacing: 0.85,
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
     );
@@ -176,9 +177,6 @@ abstract final class LockboxTheme {
         borderSide: BorderSide(color: color, width: width),
       );
     }
-
-    final restingBorderColor =
-        colors.borderSubtle.withValues(alpha: isDark ? 0.55 : 0.78);
 
     return ThemeData(
       useMaterial3: true,
@@ -191,8 +189,8 @@ abstract final class LockboxTheme {
       visualDensity: VisualDensity.standard,
       extensions: [colors],
       dividerTheme: DividerThemeData(
-        color: colors.borderSubtle.withValues(alpha: 0.6),
-        thickness: 0.8,
+        color: colors.borderSubtle,
+        thickness: 1.0,
         space: 1,
       ),
       appBarTheme: AppBarTheme(
@@ -212,15 +210,15 @@ abstract final class LockboxTheme {
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: AppRadius.lgAll,
-          side: BorderSide(color: restingBorderColor, width: 0.9),
+          side: BorderSide(color: colors.borderSubtle, width: 1.0),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: colors.surfaceElevated,
+        fillColor: colors.inputSurface,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.md,
-          vertical: 15,
+          vertical: 14,
         ),
         labelStyle: TextStyle(color: colors.textSecondary),
         floatingLabelStyle: TextStyle(
@@ -230,11 +228,11 @@ abstract final class LockboxTheme {
         hintStyle: TextStyle(color: colors.textTertiary),
         prefixIconColor: colors.textSecondary,
         suffixIconColor: colors.textSecondary,
-        border: inputBorder(restingBorderColor),
-        enabledBorder: inputBorder(restingBorderColor),
-        focusedBorder: inputBorder(colors.borderFocused, width: 1.6),
+        border: inputBorder(colors.inputBorder),
+        enabledBorder: inputBorder(colors.inputBorder),
+        focusedBorder: inputBorder(colors.borderFocused, width: 1.5),
         errorBorder: inputBorder(colors.danger),
-        focusedErrorBorder: inputBorder(colors.danger, width: 1.6),
+        focusedErrorBorder: inputBorder(colors.danger, width: 1.5),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
@@ -242,8 +240,9 @@ abstract final class LockboxTheme {
             AppSizes.minTouchTarget,
             AppSizes.buttonHeight,
           ),
-          backgroundColor: colors.brandPrimary,
-          foregroundColor: colors.onBrandPrimary,
+          elevation: 0,
+          backgroundColor: colors.ctaPrimary,
+          foregroundColor: colors.onCtaPrimary,
           disabledBackgroundColor: colors.surfaceElevated,
           disabledForegroundColor: colors.textTertiary,
           shape: const RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
@@ -251,7 +250,7 @@ abstract final class LockboxTheme {
             fontFamily: AppTypography.sansFamily,
             fontSize: 15,
             fontWeight: FontWeight.w700,
-            letterSpacing: 0.1,
+            letterSpacing: -0.1,
           ),
         ),
       ),
@@ -259,14 +258,15 @@ abstract final class LockboxTheme {
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(
             AppSizes.minTouchTarget,
-            AppSizes.minTouchTarget,
+            AppSizes.buttonHeight,
           ),
           foregroundColor: colors.textPrimary,
-          side: BorderSide(color: colors.borderSubtle),
+          backgroundColor: Colors.transparent,
+          side: BorderSide(color: colors.borderSubtle, width: 1.0),
           shape: const RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
           textStyle: const TextStyle(
             fontFamily: AppTypography.sansFamily,
-            fontSize: 14,
+            fontSize: 14.5,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -296,12 +296,11 @@ abstract final class LockboxTheme {
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: colors.brandPrimary,
-        foregroundColor: colors.onBrandPrimary,
-        elevation: isDark ? 2 : 3,
-        shape: const RoundedRectangleBorder(
-          borderRadius: AppRadius.lgAll,
-        ),
+        backgroundColor: colors.ctaPrimary,
+        foregroundColor: colors.onCtaPrimary,
+        elevation: 0,
+        highlightElevation: 0,
+        shape: const CircleBorder(),
       ),
       checkboxTheme: CheckboxThemeData(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
@@ -310,7 +309,7 @@ abstract final class LockboxTheme {
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return colors.onBrandPrimary;
+            return Colors.white;
           }
           return colors.textSecondary;
         }),
@@ -318,15 +317,59 @@ abstract final class LockboxTheme {
           if (states.contains(WidgetState.selected)) {
             return colors.brandPrimary;
           }
-          return colors.surfaceElevated;
+          return colors.inputSurface;
         }),
+        trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return colors.brandPrimary;
+          }
+          return colors.inputBorder;
+        }),
+        trackOutlineWidth: const WidgetStatePropertyAll(1.0),
+      ),
+      sliderTheme: SliderThemeData(
+        activeTrackColor: colors.brandPrimary,
+        inactiveTrackColor: colors.borderSubtle,
+        thumbColor: colors.brandPrimary,
+        overlayColor: colors.brandPrimary.withValues(alpha: 0.16),
+        trackHeight: 4,
+        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          backgroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return isDark ? const Color(0xFF242832) : colors.surfaceCard;
+            }
+            return colors.inputSurface;
+          }),
+          foregroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return colors.textPrimary;
+            }
+            return colors.textSecondary;
+          }),
+          side: WidgetStatePropertyAll(
+            BorderSide(color: colors.borderSubtle, width: 1.0),
+          ),
+          shape: const WidgetStatePropertyAll(
+            RoundedRectangleBorder(borderRadius: AppRadius.pillAll),
+          ),
+          textStyle: const WidgetStatePropertyAll(
+            TextStyle(
+              fontFamily: AppTypography.sansFamily,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: colors.surfaceCard,
+        backgroundColor: colors.inputSurface,
         selectedColor: colors.brandContainer,
         secondarySelectedColor: colors.brandContainer,
         checkmarkColor: colors.brandPrimary,
-        side: BorderSide(color: restingBorderColor),
+        side: BorderSide(color: colors.borderSubtle, width: 1.0),
         shape: const RoundedRectangleBorder(borderRadius: AppRadius.pillAll),
         labelStyle: TextStyle(
           fontFamily: AppTypography.sansFamily,
@@ -362,16 +405,16 @@ abstract final class LockboxTheme {
         ),
         shape: RoundedRectangleBorder(
           borderRadius: AppRadius.xlAll,
-          side: BorderSide(color: restingBorderColor),
+          side: BorderSide(color: colors.borderSubtle, width: 1.0),
         ),
       ),
       popupMenuTheme: PopupMenuThemeData(
         color: colors.surfaceCard,
         surfaceTintColor: Colors.transparent,
-        elevation: isDark ? 6 : 8,
+        elevation: isDark ? 0 : 4,
         shape: RoundedRectangleBorder(
           borderRadius: AppRadius.mdAll,
-          side: BorderSide(color: restingBorderColor),
+          side: BorderSide(color: colors.borderSubtle, width: 1.0),
         ),
         textStyle: textTheme.bodyMedium,
       ),
@@ -381,7 +424,7 @@ abstract final class LockboxTheme {
         contentTextStyle: textTheme.bodyMedium?.copyWith(fontSize: 13.5),
         shape: RoundedRectangleBorder(
           borderRadius: AppRadius.mdAll,
-          side: BorderSide(color: restingBorderColor),
+          side: BorderSide(color: colors.borderSubtle, width: 1.0),
         ),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(

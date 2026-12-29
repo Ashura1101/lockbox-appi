@@ -39,7 +39,11 @@ class VaultEmptyState extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              LockboxBrandMark(icon: icon, size: 76),
+              LockboxBrandMark(
+                icon: icon,
+                size: 72,
+                showCenterIcon: false,
+              ),
               const SizedBox(height: AppSpacing.md),
               Text(
                 title,

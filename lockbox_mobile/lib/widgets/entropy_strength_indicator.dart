@@ -85,16 +85,16 @@ class EntropyStrengthIndicator extends StatelessWidget {
                   child: AnimatedContainer(
                     duration: AppMotion.normal,
                     curve: AppMotion.curveOut,
-                    height: 6,
+                    height: 5,
                     margin: EdgeInsets.only(right: index < 3 ? 6 : 0),
                     decoration: BoxDecoration(
-                      color: isFilled ? semanticColor : colors.surfaceElevated,
+                      color: isFilled ? semanticColor : colors.inputSurface,
                       borderRadius: AppRadius.pillAll,
                       border: isFilled
                           ? null
                           : Border.all(
-                              color: colors.borderSubtle.withValues(alpha: 0.65),
-                              width: 0.6,
+                              color: colors.borderSubtle,
+                              width: 1.0,
                             ),
                     ),
                   ),

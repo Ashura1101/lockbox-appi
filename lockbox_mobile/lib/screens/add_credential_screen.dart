@@ -438,7 +438,7 @@ class _AddCredentialScreenState extends State<AddCredentialScreen> {
                               height: 22,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2.2,
-                                color: colors.onBrandPrimary,
+                                color: colors.onCtaPrimary,
                               ),
                             )
                           : Text(

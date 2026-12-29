@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
@@ -32,8 +34,40 @@ PasswordStrength evaluatePasswordStrength(String password) {
   return const PasswordStrength(1.0, 'Fuerte', Colors.green);
 }
 
+/// Estima la entropía real en bits de [password] a partir de su longitud y del
+/// tamaño efectivo del alfabeto detectado (minúsculas, mayúsculas, dígitos,
+/// símbolos). Función pura sin efectos secundarios.
+double estimatePasswordEntropyBits(String password) {
+  if (password.isEmpty) return 0;
+  var poolSize = 0;
+  if (RegExp(r'[a-z]').hasMatch(password)) poolSize += 26;
+  if (RegExp(r'[A-Z]').hasMatch(password)) poolSize += 26;
+  if (RegExp(r'[0-9]').hasMatch(password)) poolSize += 10;
+  if (RegExp(r'[^A-Za-z0-9]').hasMatch(password)) poolSize += 32;
+  if (poolSize == 0) poolSize = 26;
+  return password.length * (math.log(poolSize) / math.ln2);
+}
+
+/// Calcula el porcentaje real de salud de la bóveda (`0..100`) exclusivamente
+/// a partir de las contraseñas existentes en la sesión actual.
+int computeVaultHealthPercent(List<String> passwords) {
+  if (passwords.isEmpty) return 100;
+  var totalScore = 0.0;
+  for (final pwd in passwords) {
+    final strength = evaluatePasswordStrength(pwd);
+    if (strength.label == 'Fuerte') {
+      totalScore += 1.0;
+    } else if (strength.label == 'Media') {
+      totalScore += 0.6;
+    } else if (pwd.isNotEmpty) {
+      totalScore += 0.25;
+    }
+  }
+  return ((totalScore / passwords.length) * 100).round().clamp(0, 100);
+}
+
 /// Indicador segmentado de 4 bloques con microanimación suave y alto contraste
-/// adaptado al sistema de diseño Nordic Air.
+/// adaptado al sistema de diseño Kinetic Vault.
 class PasswordStrengthIndicator extends StatelessWidget {
   final String password;
 
@@ -48,7 +82,7 @@ class PasswordStrengthIndicator extends StatelessWidget {
     final (activeSegments, semanticColor, icon) = switch (strength.label) {
       'Débil' => (1, colors.danger, Icons.gpp_bad_outlined),
       'Media' => (2, colors.warning, Icons.shield_outlined),
-      'Fuerte' => (4, colors.success, Icons.gpp_good_rounded),
+      'Fuerte' => (4, colors.success, Icons.gpp_good_outlined),
       _ => (0, colors.textTertiary, Icons.shield_outlined),
     };
 
@@ -66,16 +100,16 @@ class PasswordStrengthIndicator extends StatelessWidget {
                   child: AnimatedContainer(
                     duration: AppMotion.normal,
                     curve: AppMotion.curveOut,
-                    height: 6,
+                    height: 5,
                     margin: EdgeInsets.only(right: index < 3 ? 6 : 0),
                     decoration: BoxDecoration(
-                      color: isFilled ? semanticColor : colors.surfaceElevated,
+                      color: isFilled ? semanticColor : colors.inputSurface,
                       borderRadius: AppRadius.pillAll,
                       border: isFilled
                           ? null
                           : Border.all(
-                              color: colors.borderSubtle.withValues(alpha: 0.65),
-                              width: 0.6,
+                              color: colors.borderSubtle,
+                              width: 1.0,
                             ),
                     ),
                   ),
