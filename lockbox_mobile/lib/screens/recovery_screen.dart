@@ -31,19 +31,13 @@ class _RecoveryScreenState extends State<RecoveryScreen> {
   @override
   void initState() {
     super.initState();
-    _newPasswordController.addListener(_onPasswordChanged);
     if (widget.initialUsername != null) {
       _usernameController.text = widget.initialUsername!;
     }
   }
 
-  void _onPasswordChanged() {
-    if (mounted) setState(() {});
-  }
-
   @override
   void dispose() {
-    _newPasswordController.removeListener(_onPasswordChanged);
     _usernameController.dispose();
     _recoveryKeyController.dispose();
     _newPasswordController.dispose();
@@ -103,6 +97,7 @@ class _RecoveryScreenState extends State<RecoveryScreen> {
   Widget build(BuildContext context) {
     final colors = context.lockboxColors;
     final textTheme = Theme.of(context).textTheme;
+    final isCompactHeight = MediaQuery.sizeOf(context).height < 680;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Recuperar bóveda E2EE')),
@@ -110,18 +105,23 @@ class _RecoveryScreenState extends State<RecoveryScreen> {
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(AppSpacing.xl),
+              padding: EdgeInsets.symmetric(
+                horizontal: AppSpacing.xl,
+                vertical: isCompactHeight ? AppSpacing.md : AppSpacing.xl,
+              ),
               child: ConstrainedBox(
                 constraints:
                     const BoxConstraints(maxWidth: AppSizes.maxFormWidth),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const LockboxBrandMark(
+                    LockboxBrandMark(
                       icon: Icons.vpn_key_rounded,
-                      size: 76,
+                      size: isCompactHeight ? 58 : 76,
                     ),
-                    const SizedBox(height: AppSpacing.md),
+                    SizedBox(
+                      height: isCompactHeight ? AppSpacing.sm : AppSpacing.md,
+                    ),
                     Text(
                       'Introduce tu Recovery Key de 64 caracteres para desenvolver tu bóveda y establecer una nueva contraseña maestra.',
                       textAlign: TextAlign.center,
@@ -129,9 +129,13 @@ class _RecoveryScreenState extends State<RecoveryScreen> {
                         color: colors.textSecondary,
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.lg),
+                    SizedBox(
+                      height: isCompactHeight ? AppSpacing.md : AppSpacing.lg,
+                    ),
                     LockboxSectionCard(
-                      padding: const EdgeInsets.all(AppSpacing.lg),
+                      padding: EdgeInsets.all(
+                        isCompactHeight ? AppSpacing.md : AppSpacing.lg,
+                      ),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -180,8 +184,12 @@ class _RecoveryScreenState extends State<RecoveryScreen> {
                               ),
                             ),
                           ),
-                          PasswordStrengthIndicator(
-                            password: _newPasswordController.text,
+                          ValueListenableBuilder<TextEditingValue>(
+                            valueListenable: _newPasswordController,
+                            builder: (context, passValue, _) =>
+                                PasswordStrengthIndicator(
+                              password: passValue.text,
+                            ),
                           ),
                           const SizedBox(height: AppSpacing.md),
                           TextField(

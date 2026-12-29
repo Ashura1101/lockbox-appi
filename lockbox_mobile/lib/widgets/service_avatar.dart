@@ -339,6 +339,7 @@ class ServiceAvatar extends StatelessWidget {
   final String? categoria;
   final double size;
   final String? heroTag;
+  final bool animate;
 
   const ServiceAvatar({
     super.key,
@@ -346,6 +347,7 @@ class ServiceAvatar extends StatelessWidget {
     this.categoria,
     this.size = 44,
     this.heroTag,
+    this.animate = false,
   });
 
   @override
@@ -361,38 +363,50 @@ class ServiceAvatar extends StatelessWidget {
     final bg = isEmpty ? colors.brandContainer : style.containerColor;
     final radius = BorderRadius.circular(size * 0.34);
 
+    final decoration = BoxDecoration(
+      color: bg,
+      borderRadius: radius,
+      border: Border.all(
+        color: fg.withValues(alpha: context.isDarkTheme ? 0.22 : 0.16),
+      ),
+    );
+
+    final innerContent = style.icon != null
+        ? Icon(
+            style.icon,
+            color: fg,
+            size: size * 0.48,
+          )
+        : Text(
+            style.monogram ?? '?',
+            style: TextStyle(
+              fontFamily: AppTypography.sansFamily,
+              color: fg,
+              fontSize: size * 0.35,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.4,
+            ),
+          );
+
     final avatar = Semantics(
       label: isEmpty ? 'Icono de servicio' : 'Icono de $sitioWeb',
       excludeSemantics: true,
-      child: AnimatedContainer(
-        duration: AppMotion.fast,
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: radius,
-          border: Border.all(
-            color: fg.withValues(alpha: context.isDarkTheme ? 0.22 : 0.16),
-          ),
-        ),
-        alignment: Alignment.center,
-        child: style.icon != null
-            ? Icon(
-                style.icon,
-                color: fg,
-                size: size * 0.48,
-              )
-            : Text(
-                style.monogram ?? '?',
-                style: TextStyle(
-                  fontFamily: AppTypography.sansFamily,
-                  color: fg,
-                  fontSize: size * 0.35,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.4,
-                ),
-              ),
-      ),
+      child: animate
+          ? AnimatedContainer(
+              duration: AppMotion.fast,
+              width: size,
+              height: size,
+              decoration: decoration,
+              alignment: Alignment.center,
+              child: innerContent,
+            )
+          : Container(
+              width: size,
+              height: size,
+              decoration: decoration,
+              alignment: Alignment.center,
+              child: innerContent,
+            ),
     );
 
     if (heroTag == null || heroTag!.isEmpty) {

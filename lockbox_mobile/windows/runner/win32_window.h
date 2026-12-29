@@ -52,6 +52,9 @@ class Win32Window {
   // If true, closing this window will quit the application.
   void SetQuitOnClose(bool quit_on_close);
 
+  // Sets the minimum logical size enforced by WM_GETMINMAXINFO.
+  void SetMinSize(const Size& min_size);
+
   // Return a RECT representing the bounds of the current client area.
   RECT GetClientArea();
 
@@ -97,6 +100,9 @@ class Win32Window {
 
   // window handle for hosted content.
   HWND child_content_ = nullptr;
+
+  // Minimum logical window size enforced on resize.
+  Size min_size_{800, 600};
 };
 
 #endif  // RUNNER_WIN32_WINDOW_H_

@@ -72,6 +72,10 @@ IDI_APP_ICON            ICON                    "resources\\app_icon.ico"
 #define VERSION_AS_STRING "1.0.0"
 #endif
 
+// ADVERTENCIA DE COMPATIBILIDAD WINDOWS:
+// CompanyName y ProductName definen las rutas de %APPDATA% utilizadas por
+// path_provider_windows y flutter_secure_storage_windows. Mantener "com.example"
+// y "lockbox_mobile" para conservar el acceso a las bóvedas locales existentes.
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION VERSION_AS_NUMBER
  PRODUCTVERSION VERSION_AS_NUMBER
@@ -90,10 +94,10 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.example" "\0"
-            VALUE "FileDescription", "lockbox_mobile" "\0"
+            VALUE "FileDescription", "Lockbox" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "lockbox_mobile" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.example. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Lockbox. All rights reserved." "\0"
             VALUE "OriginalFilename", "lockbox_mobile.exe" "\0"
             VALUE "ProductName", "lockbox_mobile" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"

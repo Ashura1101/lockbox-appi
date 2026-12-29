@@ -112,10 +112,11 @@ class _CredentialDetailScreenState extends State<CredentialDetailScreen> {
   Widget build(BuildContext context) {
     final colors = context.lockboxColors;
     final textTheme = Theme.of(context).textTheme;
-    final auth = context.watch<AuthController>();
-    final cred = auth.credentials.firstWhere(
-      (c) => c.id == widget.credential.id,
-      orElse: () => widget.credential,
+    final cred = context.select<AuthController, Credential>(
+      (a) => a.credentials.firstWhere(
+        (c) => c.id == widget.credential.id,
+        orElse: () => widget.credential,
+      ),
     );
     final hasCategory =
         cred.categoria != null && cred.categoria!.trim().isNotEmpty;
@@ -323,59 +324,99 @@ class _CredentialDetailScreenState extends State<CredentialDetailScreen> {
                         ),
                       ),
                     ],
-                    const SizedBox(height: AppSpacing.xl),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              side: BorderSide(color: colors.brandPrimary),
-                              foregroundColor: colors.textPrimary,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppSpacing.sm,
-                              ),
-                              minimumSize: const Size(
-                                AppSizes.minTouchTarget,
-                                AppSizes.buttonHeight,
-                              ),
-                            ),
-                            icon: Icon(
-                              _obscure
-                                  ? Icons.visibility_outlined
-                                  : Icons.visibility_off_outlined,
-                            ),
-                            label: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(_obscure ? 'Mostrar' : 'Ocultar'),
-                            ),
-                            onPressed: () =>
-                                setState(() => _obscure = !_obscure),
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppSpacing.sm,
-                              ),
-                            ),
-                            icon: const Icon(Icons.copy_rounded),
-                            label: const FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text('Copiar clave'),
-                            ),
-                            onPressed: () =>
-                                _copy(cred.password, label: 'Contraseña'),
-                          ),
-                        ),
-                      ],
-                    ),
                   ],
                 ),
               ),
             ),
           ],
+        ),
+      ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Container(
+          decoration: BoxDecoration(
+            color: colors.background,
+            border: Border(
+              top: BorderSide(
+                color: colors.borderSubtle.withValues(alpha: 0.45),
+                width: 0.8,
+              ),
+            ),
+          ),
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg,
+            vertical: AppSpacing.sm,
+          ),
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: AppBreakpoints.detailMaxWidth,
+              ),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final showButton = OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      side: BorderSide(color: colors.brandPrimary),
+                      foregroundColor: colors.textPrimary,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.sm,
+                      ),
+                      minimumSize: const Size(
+                        AppSizes.minTouchTarget,
+                        AppSizes.buttonHeight,
+                      ),
+                    ),
+                    icon: Icon(
+                      _obscure
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                    ),
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(_obscure ? 'Mostrar' : 'Ocultar'),
+                    ),
+                    onPressed: () => setState(() => _obscure = !_obscure),
+                  );
+
+                  final copyButton = FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.sm,
+                      ),
+                    ),
+                    icon: const Icon(Icons.copy_rounded),
+                    label: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Copiar clave'),
+                    ),
+                    onPressed: () =>
+                        _copy(cred.password, label: 'Contraseña'),
+                  );
+
+                  if (constraints.maxWidth >= 280) {
+                    return Row(
+                      children: [
+                        Expanded(child: showButton),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(child: copyButton),
+                      ],
+                    );
+                  }
+
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      showButton,
+                      const SizedBox(height: AppSpacing.sm),
+                      copyButton,
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
         ),
       ),
     );

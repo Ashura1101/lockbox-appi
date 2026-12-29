@@ -37,7 +37,7 @@ String mensajeDeError(Object e, {String accion = 'completar la operación'}) {
     return 'Error al acceder a la identidad segura del dispositivo.';
   }
   if (e is SocketException || e is http.ClientException) {
-    return 'Sin conexión a internet: no se pudo $accion. Inténtalo de nuevo cuando tengas conexión.';
+    return 'No se pudo conectar con el puente local de sincronización al intentar $accion. Lockbox funciona sin internet con tu bóveda local.';
   }
   if (e is TimeoutException) {
     return 'El servidor tardó demasiado en responder al intentar $accion. Inténtalo de nuevo.';

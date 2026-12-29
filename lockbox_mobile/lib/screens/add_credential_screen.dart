@@ -40,8 +40,6 @@ class _AddCredentialScreenState extends State<AddCredentialScreen> {
   @override
   void initState() {
     super.initState();
-    _passwordController.addListener(_onFormChanged);
-    _siteController.addListener(_onFormChanged);
     final cred = widget.credential;
     final existingCat = cred?.categoria?.trim();
     if (existingCat != null && existingCat.isNotEmpty) {
@@ -61,14 +59,8 @@ class _AddCredentialScreenState extends State<AddCredentialScreen> {
     }
   }
 
-  void _onFormChanged() {
-    if (mounted) setState(() {});
-  }
-
   @override
   void dispose() {
-    _passwordController.removeListener(_onFormChanged);
-    _siteController.removeListener(_onFormChanged);
     _siteController.dispose();
     _userController.dispose();
     _passwordController.dispose();
@@ -212,10 +204,12 @@ class _AddCredentialScreenState extends State<AddCredentialScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.lockboxColors;
-    final auth = context.watch<AuthController>();
+    final allCategories = context.select<AuthController, List<String>>(
+      (a) => a.allCategories,
+    );
     final categories = <String>[];
     final seenExact = <String>{};
-    for (final raw in auth.allCategories) {
+    for (final raw in allCategories) {
       final clean = raw.trim();
       if (clean.isEmpty) continue;
       if (seenExact.add(clean)) {
@@ -250,13 +244,17 @@ class _AddCredentialScreenState extends State<AddCredentialScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  ServiceAvatar(
-                    sitioWeb: _siteController.text,
-                    categoria: selectedCategoria,
-                    size: AppSizes.avatarLg + 6,
-                    heroTag: _isEditing
-                        ? 'service_avatar_${widget.credential!.id}'
-                        : null,
+                  ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: _siteController,
+                    builder: (context, siteValue, _) => ServiceAvatar(
+                      sitioWeb: siteValue.text,
+                      categoria: selectedCategoria,
+                      size: AppSizes.avatarLg + 6,
+                      animate: true,
+                      heroTag: _isEditing
+                          ? 'service_avatar_${widget.credential!.id}'
+                          : null,
+                    ),
                   ),
                   const SizedBox(height: AppSpacing.lg),
                   LockboxSectionCard(
@@ -363,6 +361,11 @@ class _AddCredentialScreenState extends State<AddCredentialScreen> {
                               children: [
                                 IconButton(
                                   tooltip: 'Generar contraseña segura',
+                                  visualDensity: VisualDensity.compact,
+                                  constraints: const BoxConstraints(
+                                    minWidth: 40,
+                                    minHeight: 40,
+                                  ),
                                   icon: Icon(
                                     Icons.auto_awesome_rounded,
                                     color: colors.brandPrimary,
@@ -373,6 +376,11 @@ class _AddCredentialScreenState extends State<AddCredentialScreen> {
                                   tooltip: _obscure
                                       ? 'Mostrar contraseña'
                                       : 'Ocultar contraseña',
+                                  visualDensity: VisualDensity.compact,
+                                  constraints: const BoxConstraints(
+                                    minWidth: 40,
+                                    minHeight: 40,
+                                  ),
                                   icon: Icon(
                                     _obscure
                                         ? Icons.visibility_outlined
@@ -385,8 +393,12 @@ class _AddCredentialScreenState extends State<AddCredentialScreen> {
                             ),
                           ),
                         ),
-                        PasswordStrengthIndicator(
-                          password: _passwordController.text,
+                        ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _passwordController,
+                          builder: (context, passValue, _) =>
+                              PasswordStrengthIndicator(
+                            password: passValue.text,
+                          ),
                         ),
                       ],
                     ),

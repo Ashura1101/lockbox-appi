@@ -116,11 +116,11 @@ class _BiometricLockScreenState extends State<BiometricLockScreen> {
     }
   }
 
-  String _subtitleForState(AuthController auth) {
+  String _subtitleForState(bool isE2EE) {
     if (_canUseBiometric && !_showPasswordFallback) {
       return 'Autentícate con tu huella o Face ID para desbloquear tu bóveda.';
     }
-    if (auth.isE2EE) {
+    if (isE2EE) {
       return 'Ingresa tu contraseña maestra para desbloquear tu bóveda E2EE.';
     }
     if (!_hardwareBiometricAvailable) {
@@ -134,16 +134,19 @@ class _BiometricLockScreenState extends State<BiometricLockScreen> {
     final theme = Theme.of(context);
     final textTheme = theme.textTheme;
     final colors = context.lockboxColors;
-    final auth = context.watch<AuthController>();
+    final (username, isE2EE) = context.select<AuthController, (String?, bool)>(
+      (a) => (a.username, a.isE2EE),
+    );
+    final isCompactHeight = MediaQuery.sizeOf(context).height < 680;
 
     return Scaffold(
       body: NordicAtmosphericBackdrop(
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(
+              padding: EdgeInsets.symmetric(
                 horizontal: AppSpacing.xl,
-                vertical: AppSpacing.lg,
+                vertical: isCompactHeight ? AppSpacing.md : AppSpacing.lg,
               ),
               child: ConstrainedBox(
                 constraints:
@@ -155,14 +158,16 @@ class _BiometricLockScreenState extends State<BiometricLockScreen> {
                       icon: _showPasswordFallback
                           ? Icons.lock_outline_rounded
                           : Icons.fingerprint_rounded,
-                      size: 88,
+                      size: isCompactHeight ? 66 : 88,
                     ),
-                    const SizedBox(height: AppSpacing.lg),
+                    SizedBox(
+                      height: isCompactHeight ? AppSpacing.md : AppSpacing.lg,
+                    ),
                     Text(
                       'Bóveda bloqueada',
                       style: textTheme.headlineSmall,
                     ),
-                    if (auth.username != null && auth.username!.isNotEmpty) ...[
+                    if (username != null && username.isNotEmpty) ...[
                       const SizedBox(height: AppSpacing.xs),
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -175,20 +180,22 @@ class _BiometricLockScreenState extends State<BiometricLockScreen> {
                           border: Border.all(color: colors.borderSubtle),
                         ),
                         child: Text(
-                          auth.username!,
+                          username,
                           style: textTheme.labelMedium,
                         ),
                       ),
                     ],
                     const SizedBox(height: AppSpacing.sm),
                     Text(
-                      _subtitleForState(auth),
+                      _subtitleForState(isE2EE),
                       textAlign: TextAlign.center,
                       style: textTheme.bodyMedium?.copyWith(
                         color: colors.textSecondary,
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.lg),
+                    SizedBox(
+                      height: isCompactHeight ? AppSpacing.md : AppSpacing.lg,
+                    ),
                     LockboxSectionCard(
                       padding: const EdgeInsets.all(AppSpacing.lg),
                       child: Column(

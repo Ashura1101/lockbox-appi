@@ -68,14 +68,9 @@ abstract final class AppSizes {
 abstract final class AppShadows {
   static const List<BoxShadow> lightCard = [
     BoxShadow(
-      color: Color(0x0B0F1B26),
-      blurRadius: 18,
-      offset: Offset(0, 6),
-    ),
-    BoxShadow(
-      color: Color(0x050F1B26),
-      blurRadius: 3,
-      offset: Offset(0, 1),
+      color: Color(0x0A0F1B26),
+      blurRadius: 10,
+      offset: Offset(0, 3),
     ),
   ];
 

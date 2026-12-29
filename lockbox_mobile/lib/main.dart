@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -22,6 +23,20 @@ const String _defaultE2EEBaseUrl = String.fromEnvironment(
   'LOCKBOX_API_URL',
   defaultValue: 'http://127.0.0.1:5000',
 );
+
+class _LockboxScrollBehavior extends MaterialScrollBehavior {
+  const _LockboxScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => const {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.invertedStylus,
+        PointerDeviceKind.trackpad,
+        PointerDeviceKind.unknown,
+      };
+}
 
 void main() {
   runApp(const LockboxApp());
@@ -110,6 +125,7 @@ class _LockboxAppState extends State<LockboxApp> {
           builder: (context, themeMode, _) => MaterialApp(
             title: 'Lockbox',
             debugShowCheckedModeBanner: false,
+            scrollBehavior: const _LockboxScrollBehavior(),
             theme: LockboxTheme.light(),
             darkTheme: LockboxTheme.dark(),
             themeMode: themeMode,
@@ -153,12 +169,15 @@ class _AuthGateState extends State<_AuthGate> {
 
   @override
   Widget build(BuildContext context) {
-    final auth = context.watch<AuthController>();
+    final (isAuthenticated, isLocked) =
+        context.select<AuthController, (bool, bool)>(
+      (a) => (a.isAuthenticated, a.isLocked),
+    );
 
     final Widget child;
-    if (!auth.isAuthenticated) {
+    if (!isAuthenticated) {
       child = const LoginScreen(key: ValueKey('auth_login'));
-    } else if (auth.isLocked) {
+    } else if (isLocked) {
       child = const BiometricLockScreen(key: ValueKey('auth_locked'));
     } else {
       child = const VaultScreen(key: ValueKey('auth_vault'));

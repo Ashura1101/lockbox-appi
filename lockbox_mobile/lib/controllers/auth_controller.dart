@@ -1353,7 +1353,7 @@ class AuthController extends ChangeNotifier {
     bool confirmDuplicate = false,
   }) async {
     if (_isE2EE) {
-      await e2eeClient.addCredential(
+      final newId = await e2eeClient.addCredential(
         sitioWeb: sitioWeb,
         loginUser: loginUser,
         password: password,
@@ -1362,7 +1362,15 @@ class AuthController extends ChangeNotifier {
         syncAfter: false,
       );
       _mutationVersion++;
-      _credentials = await e2eeClient.getCredentials();
+      final created = Credential(
+        id: newId,
+        sitioWeb: sitioWeb,
+        loginUser: loginUser,
+        password: password,
+        categoria: categoria ?? '',
+        notas: notas ?? '',
+      );
+      _credentials = [created, ..._credentials.where((c) => c.id != newId)];
       _syncStatus = VaultSyncStatus.localProtected;
       notifyListeners();
       return;
@@ -1417,7 +1425,25 @@ class AuthController extends ChangeNotifier {
         syncAfter: false,
       );
       _mutationVersion++;
-      _credentials = await e2eeClient.getCredentials();
+      final idx = _credentials.indexWhere((c) => c.id == id);
+      if (idx >= 0) {
+        final prev = _credentials[idx];
+        final updated = Credential(
+          id: id,
+          sitioWeb: sitioWeb,
+          loginUser: loginUser,
+          password: password ?? prev.password,
+          categoria: categoria ?? prev.categoria,
+          notas: notas ?? prev.notas,
+        );
+        _credentials = [
+          updated,
+          for (final c in _credentials)
+            if (c.id != id) c,
+        ];
+      } else {
+        _credentials = await e2eeClient.getCredentials();
+      }
       _syncStatus = VaultSyncStatus.localProtected;
       notifyListeners();
       return;
@@ -1461,7 +1487,7 @@ class AuthController extends ChangeNotifier {
     if (_isE2EE) {
       await e2eeClient.deleteCredential(id, syncAfter: false);
       _mutationVersion++;
-      _credentials = await e2eeClient.getCredentials();
+      _credentials = _credentials.where((c) => c.id != id).toList();
       _syncStatus = VaultSyncStatus.localProtected;
       notifyListeners();
       return;

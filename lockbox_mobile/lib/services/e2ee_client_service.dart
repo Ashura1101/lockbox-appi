@@ -222,7 +222,25 @@ class E2EEClientService {
     if (!dir.existsSync()) {
       dir.createSync(recursive: true);
     }
-    return '${dir.path}/vault_$clean.db';
+    final primaryPath = '${dir.path}/vault_$clean.db';
+    if (_customDbDirectory == null &&
+        Platform.isWindows &&
+        !File(primaryPath).existsSync()) {
+      final appData = Platform.environment['APPDATA'];
+      final localAppData = Platform.environment['LOCALAPPDATA'];
+      final candidates = <String>[
+        if (appData != null && appData.isNotEmpty)
+          '$appData\\com.example\\lockbox_mobile\\Lockbox\\vault_$clean.db',
+        if (localAppData != null && localAppData.isNotEmpty)
+          '$localAppData\\Lockbox\\vault_$clean.db',
+      ];
+      for (final candidate in candidates) {
+        if (File(candidate).existsSync()) {
+          return candidate;
+        }
+      }
+    }
+    return primaryPath;
   }
 
   // ========================================================================
@@ -517,7 +535,10 @@ class E2EEClientService {
         // `AuthenticationFailedException` (jamás mensaje genérico de red).
         final offlineRes = await _tryOfflineUnlock(unameClean, masterPassword);
         if (offlineRes != null) return offlineRes;
-        rethrow;
+        throw E2EEClientException(
+          'No se encontró una bóveda local para "$unameClean". Crea una cuenta o importa un respaldo (.lockbox).',
+          e,
+        );
       }
       rethrow;
     }

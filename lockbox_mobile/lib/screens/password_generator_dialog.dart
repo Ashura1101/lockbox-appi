@@ -171,6 +171,8 @@ class _PasswordGeneratorDialogState extends State<PasswordGeneratorDialog> {
   @override
   Widget build(BuildContext context) {
     final colors = context.lockboxColors;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isWide = screenWidth >= 600;
     final hasRandomSelection = _charset.isNotEmpty;
     final canUseResult = _mode == _GeneratorMode.random
         ? hasRandomSelection
@@ -178,6 +180,11 @@ class _PasswordGeneratorDialogState extends State<PasswordGeneratorDialog> {
 
     return AlertDialog(
       scrollable: true,
+      insetPadding: isWide
+          ? const EdgeInsets.symmetric(horizontal: 40, vertical: 24)
+          : const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      actionsOverflowAlignment: OverflowBarAlignment.end,
+      actionsOverflowButtonSpacing: AppSpacing.xs,
       title: Row(
         children: [
           Icon(Icons.auto_awesome_rounded, color: colors.brandPrimary, size: 22),
@@ -185,54 +192,57 @@ class _PasswordGeneratorDialogState extends State<PasswordGeneratorDialog> {
           const Expanded(child: Text('Generador de contraseñas')),
         ],
       ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: double.infinity,
-            child: SegmentedButton<_GeneratorMode>(
-              showSelectedIcon: false,
-              style: const ButtonStyle(
-                padding: WidgetStatePropertyAll(
-                  EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+      content: SizedBox(
+        width: isWide ? 480 : double.maxFinite,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<_GeneratorMode>(
+                showSelectedIcon: false,
+                style: const ButtonStyle(
+                  padding: WidgetStatePropertyAll(
+                    EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+                  ),
+                  minimumSize: WidgetStatePropertyAll(Size(0, 36)),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.compact,
+                  shape: WidgetStatePropertyAll(
+                    RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
+                  ),
                 ),
-                minimumSize: WidgetStatePropertyAll(Size(0, 36)),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                visualDensity: VisualDensity.compact,
-                shape: WidgetStatePropertyAll(
-                  RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
-                ),
+                segments: const [
+                  ButtonSegment<_GeneratorMode>(
+                    value: _GeneratorMode.random,
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Aleatoria'),
+                    ),
+                  ),
+                  ButtonSegment<_GeneratorMode>(
+                    value: _GeneratorMode.passphrase,
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Frase temática'),
+                    ),
+                  ),
+                ],
+                selected: {_mode},
+                onSelectionChanged: (selection) {
+                  HapticFeedback.selectionClick();
+                  setState(() => _mode = selection.first);
+                },
               ),
-              segments: const [
-                ButtonSegment<_GeneratorMode>(
-                  value: _GeneratorMode.random,
-                  label: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text('Aleatoria'),
-                  ),
-                ),
-                ButtonSegment<_GeneratorMode>(
-                  value: _GeneratorMode.passphrase,
-                  label: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text('Frase temática'),
-                  ),
-                ),
-              ],
-              selected: {_mode},
-              onSelectionChanged: (selection) {
-                HapticFeedback.selectionClick();
-                setState(() => _mode = selection.first);
-              },
             ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          if (_mode == _GeneratorMode.random)
-            _buildRandomModeContent(colors, hasRandomSelection)
-          else
-            _buildPassphraseModeContent(colors),
-        ],
+            const SizedBox(height: AppSpacing.sm),
+            if (_mode == _GeneratorMode.random)
+              _buildRandomModeContent(colors, hasRandomSelection)
+            else
+              _buildPassphraseModeContent(colors),
+          ],
+        ),
       ),
       actions: [
         TextButton(
@@ -547,6 +557,7 @@ class _PasswordGeneratorDialogState extends State<PasswordGeneratorDialog> {
             children: [
               SwitchListTile(
                 dense: true,
+                visualDensity: VisualDensity.compact,
                 title: const Text('Añadir número (00-99)'),
                 value: _passphraseOptions.includeNumber,
                 onChanged: _customWordError != null
@@ -560,6 +571,7 @@ class _PasswordGeneratorDialogState extends State<PasswordGeneratorDialog> {
               const Divider(height: 1),
               SwitchListTile(
                 dense: true,
+                visualDensity: VisualDensity.compact,
                 title: const Text('Añadir símbolo (!@#\$%^&*)'),
                 value: _passphraseOptions.includeSymbol,
                 onChanged: _customWordError != null

@@ -194,142 +194,211 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final auth = context.watch<AuthController>();
+    final (isLoading, enrolledUser) =
+        context.select<AuthController, (bool, String?)>(
+      (a) => (a.isLoading, a.enrolledBiometricUsername),
+    );
     final colors = context.lockboxColors;
     final textTheme = Theme.of(context).textTheme;
-    final enrolledUser = auth.enrolledBiometricUsername;
+    final screenSize = MediaQuery.sizeOf(context);
+    final isCompactHeight = screenSize.height < 740;
+    final isWideDesktop = screenSize.width >= 560;
+    final compactInputPadding = isCompactHeight
+        ? const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 11)
+        : null;
+    final footerLinkStyle = isCompactHeight
+        ? TextButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.xs,
+              vertical: AppSpacing.xxs,
+            ),
+            minimumSize: const Size(0, 34),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          )
+        : null;
 
     return Scaffold(
       body: NordicAtmosphericBackdrop(
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(
+              padding: EdgeInsets.symmetric(
                 horizontal: AppSpacing.xl,
-                vertical: AppSpacing.md,
+                vertical: isCompactHeight ? AppSpacing.xs : AppSpacing.md,
               ),
               child: ConstrainedBox(
-                constraints:
-                    const BoxConstraints(maxWidth: AppSizes.maxFormWidth),
+                constraints: BoxConstraints(
+                  maxWidth: isWideDesktop ? 540 : AppSizes.maxFormWidth,
+                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const LockboxBrandMark(
+                    LockboxBrandMark(
                       icon: Icons.shield_outlined,
-                      size: 72,
+                      size: isCompactHeight
+                          ? (_biometricAvailable ? 38 : 50)
+                          : 72,
                     ),
-                    const SizedBox(height: AppSpacing.sm),
+                    SizedBox(height: isCompactHeight ? 2 : AppSpacing.sm),
                     Text(
                       'LOCKBOX',
                       style: textTheme.headlineMedium?.copyWith(
                         letterSpacing: 3.0,
+                        fontSize: isCompactHeight ? 22 : null,
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.xxs + 2),
+                    SizedBox(height: isCompactHeight ? 2 : AppSpacing.xxs + 2),
                     SecurityStatusPill(
                       label: 'Cifrado Zero-Knowledge · 100% Local',
                       color: colors.success,
                     ),
-                    const SizedBox(height: AppSpacing.lg),
-                    LockboxSectionCard(
-                      padding: const EdgeInsets.all(AppSpacing.md + 2),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          TextField(
-                            controller: _usernameController,
-                            textInputAction: TextInputAction.next,
-                            autocorrect: false,
-                            decoration: const InputDecoration(
-                              labelText: 'Nombre de usuario',
-                              prefixIcon: Icon(Icons.person_outline_rounded),
+                    SizedBox(
+                      height: isCompactHeight ? AppSpacing.xs : AppSpacing.lg,
+                    ),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: AppSizes.maxFormWidth,
+                      ),
+                      child: LockboxSectionCard(
+                        padding: EdgeInsets.all(
+                          isCompactHeight ? AppSpacing.sm : AppSpacing.md + 2,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            TextField(
+                              controller: _usernameController,
+                              textInputAction: TextInputAction.next,
+                              autocorrect: false,
+                              decoration: InputDecoration(
+                                labelText: 'Nombre de usuario',
+                                prefixIcon:
+                                    const Icon(Icons.person_outline_rounded),
+                                isDense: isCompactHeight,
+                                contentPadding: compactInputPadding,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          TextField(
-                            controller: _passwordController,
-                            obscureText: _obscurePassword,
-                            textInputAction: TextInputAction.done,
-                            onSubmitted: (_) {
-                              if (!auth.isLoading) _submit();
-                            },
-                            decoration: InputDecoration(
-                              labelText: 'Contraseña maestra',
-                              prefixIcon: const Icon(Icons.key_rounded),
-                              suffixIcon: IconButton(
-                                tooltip: _obscurePassword
-                                    ? 'Mostrar contraseña'
-                                    : 'Ocultar contraseña',
-                                icon: Icon(
-                                  _obscurePassword
-                                      ? Icons.visibility_outlined
-                                      : Icons.visibility_off_outlined,
-                                ),
-                                onPressed: () => setState(
-                                  () => _obscurePassword = !_obscurePassword,
+                            SizedBox(
+                              height: isCompactHeight
+                                  ? AppSpacing.xs + 2
+                                  : AppSpacing.md,
+                            ),
+                            TextField(
+                              controller: _passwordController,
+                              obscureText: _obscurePassword,
+                              textInputAction: TextInputAction.done,
+                              onSubmitted: (_) {
+                                if (!isLoading) _submit();
+                              },
+                              decoration: InputDecoration(
+                                labelText: 'Contraseña maestra',
+                                prefixIcon: const Icon(Icons.key_rounded),
+                                isDense: isCompactHeight,
+                                contentPadding: compactInputPadding,
+                                suffixIcon: IconButton(
+                                  tooltip: _obscurePassword
+                                      ? 'Mostrar contraseña'
+                                      : 'Ocultar contraseña',
+                                  icon: Icon(
+                                    _obscurePassword
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
+                                  ),
+                                  onPressed: () => setState(
+                                    () =>
+                                        _obscurePassword = !_obscurePassword,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          if (_biometricAvailable) ...[
-                            const SizedBox(height: AppSpacing.xs),
-                            CheckboxListTile(
-                              value: _enableBiometric,
-                              onChanged: (v) =>
-                                  _onToggleEnableBiometric(v ?? false),
-                              contentPadding: EdgeInsets.zero,
-                              title: Text(
-                                'Usar biometría en próximos accesos',
-                                style: textTheme.bodyMedium?.copyWith(
-                                  fontSize: 13.5,
-                                ),
+                            if (_biometricAvailable) ...[
+                              SizedBox(
+                                height: isCompactHeight
+                                    ? AppSpacing.xxs
+                                    : AppSpacing.xs,
                               ),
-                              subtitle: !_hasEnrolledBiometrics
-                                  ? Text(
-                                      'Sin huellas registradas en Ajustes de Android',
-                                      style: textTheme.bodySmall?.copyWith(
-                                        color: colors.warning,
-                                        fontSize: 12,
+                              CheckboxListTile(
+                                value: _enableBiometric,
+                                onChanged: (v) =>
+                                    _onToggleEnableBiometric(v ?? false),
+                                dense: isCompactHeight,
+                                minTileHeight: isCompactHeight ? 36 : null,
+                                visualDensity: isCompactHeight
+                                    ? VisualDensity.compact
+                                    : VisualDensity.standard,
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(
+                                  'Usar biometría en próximos accesos',
+                                  style: textTheme.bodyMedium?.copyWith(
+                                    fontSize: 13.5,
+                                  ),
+                                ),
+                                subtitle: !_hasEnrolledBiometrics
+                                    ? Text(
+                                        'Sin huellas registradas en Ajustes de Android',
+                                        style: textTheme.bodySmall?.copyWith(
+                                          color: colors.warning,
+                                          fontSize: 12,
+                                        ),
+                                      )
+                                    : null,
+                                controlAffinity:
+                                    ListTileControlAffinity.leading,
+                              ),
+                            ],
+                            AnimatedSize(
+                              duration: AppMotion.fast,
+                              curve: AppMotion.curveOut,
+                              child: _error != null
+                                  ? Padding(
+                                      padding: EdgeInsets.only(
+                                        top: isCompactHeight
+                                            ? AppSpacing.xs
+                                            : AppSpacing.sm,
                                       ),
+                                      child:
+                                          LockboxAlertBanner(message: _error!),
                                     )
-                                  : null,
-                              controlAffinity: ListTileControlAffinity.leading,
+                                  : const SizedBox.shrink(),
+                            ),
+                            SizedBox(
+                              height: isCompactHeight
+                                  ? AppSpacing.sm
+                                  : AppSpacing.md,
+                            ),
+                            SizedBox(
+                              width: double.infinity,
+                              child: FilledButton(
+                                style: isCompactHeight
+                                    ? FilledButton.styleFrom(
+                                        minimumSize: const Size(
+                                          AppSizes.minTouchTarget,
+                                          46,
+                                        ),
+                                      )
+                                    : null,
+                                onPressed: isLoading ? null : _submit,
+                                child: isLoading
+                                    ? SizedBox(
+                                        width: 22,
+                                        height: 22,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.2,
+                                          color: colors.onBrandPrimary,
+                                        ),
+                                      )
+                                    : const Text('Iniciar sesión'),
+                              ),
                             ),
                           ],
-                          AnimatedSize(
-                            duration: AppMotion.fast,
-                            curve: AppMotion.curveOut,
-                            child: _error != null
-                                ? Padding(
-                                    padding: const EdgeInsets.only(
-                                      top: AppSpacing.sm,
-                                    ),
-                                    child: LockboxAlertBanner(message: _error!),
-                                  )
-                                : const SizedBox.shrink(),
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          SizedBox(
-                            width: double.infinity,
-                            child: FilledButton(
-                              onPressed: auth.isLoading ? null : _submit,
-                              child: auth.isLoading
-                                  ? SizedBox(
-                                      width: 22,
-                                      height: 22,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2.2,
-                                        color: colors.onBrandPrimary,
-                                      ),
-                                    )
-                                  : const Text('Iniciar sesión'),
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                     if (_biometricAvailable) ...[
-                      const SizedBox(height: AppSpacing.lg),
+                      SizedBox(
+                        height: isCompactHeight ? AppSpacing.xs : AppSpacing.lg,
+                      ),
                       Container(
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
@@ -346,14 +415,20 @@ class _LoginScreenState extends State<LoginScreen> {
                           tooltip: enrolledUser != null
                               ? 'Entrar con huella ($enrolledUser)'
                               : 'Entrar con biometría',
-                          iconSize: 34,
-                          padding: const EdgeInsets.all(14),
+                          iconSize: isCompactHeight ? 26 : 34,
+                          padding: EdgeInsets.all(isCompactHeight ? 9 : 14),
+                          constraints: isCompactHeight
+                              ? const BoxConstraints(
+                                  minWidth: 44,
+                                  minHeight: 44,
+                                )
+                              : null,
                           onPressed:
                               _biometricBusy ? null : _quickBiometricLogin,
                           icon: _biometricBusy
                               ? const SizedBox(
-                                  width: 28,
-                                  height: 28,
+                                  width: 24,
+                                  height: 24,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2.5,
                                   ),
@@ -367,7 +442,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                       if (enrolledUser != null) ...[
-                        const SizedBox(height: AppSpacing.xs),
+                        const SizedBox(height: AppSpacing.xxs),
                         Text(
                           'Entrar con huella ($enrolledUser)',
                           textAlign: TextAlign.center,
@@ -377,6 +452,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                         TextButton(
+                          style: footerLinkStyle,
                           onPressed: _biometricBusy ? null : _forgetBiometric,
                           child: Text(
                             'Desvincular huella',
@@ -387,27 +463,46 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ],
                     ],
-                    const SizedBox(height: AppSpacing.md),
                     SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton(
-                        onPressed: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) => const RegisterScreen(),
-                            ),
-                          );
-                        },
-                        child: const Text('¿No tienes cuenta? Regístrate'),
+                      height: isCompactHeight ? AppSpacing.xs : AppSpacing.md,
+                    ),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: AppSizes.maxFormWidth,
+                      ),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton(
+                          style: isCompactHeight
+                              ? OutlinedButton.styleFrom(
+                                  minimumSize: const Size(
+                                    AppSizes.minTouchTarget,
+                                    44,
+                                  ),
+                                )
+                              : null,
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const RegisterScreen(),
+                              ),
+                            );
+                          },
+                          child: const Text('¿No tienes cuenta? Regístrate'),
+                        ),
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.xs),
-                    const Divider(height: 12),
+                    SizedBox(
+                      height: isCompactHeight ? AppSpacing.xxs : AppSpacing.xs,
+                    ),
+                    Divider(height: isCompactHeight ? 8 : 12),
                     Wrap(
                       alignment: WrapAlignment.center,
                       spacing: AppSpacing.xs,
+                      runSpacing: isCompactHeight ? 2 : 0,
                       children: [
                         TextButton(
+                          style: footerLinkStyle,
                           onPressed: () {
                             Navigator.of(context).push(
                               MaterialPageRoute(
@@ -427,6 +522,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                         TextButton(
+                          style: footerLinkStyle,
                           onPressed: () {
                             Navigator.of(context).push(
                               MaterialPageRoute(

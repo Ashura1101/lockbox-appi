@@ -31,20 +31,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
   @override
   void initState() {
     super.initState();
-    _passwordController.addListener(_onPasswordChanged);
     final pending = context.read<AuthController>().pendingRecoveryKeyBackup;
     if (pending != null && pending.isNotEmpty) {
       _recoveryKey = pending;
     }
   }
 
-  void _onPasswordChanged() {
-    if (mounted) setState(() {});
-  }
-
   @override
   void dispose() {
-    _passwordController.removeListener(_onPasswordChanged);
     _usernameController.dispose();
     _passwordController.dispose();
     _confirmController.dispose();
@@ -108,6 +102,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final colors = context.lockboxColors;
     final textTheme = Theme.of(context).textTheme;
     final mustConfirmBackup = _recoveryKey != null && !_confirmedBackup;
+    final isCompactHeight = MediaQuery.sizeOf(context).height < 680;
 
     return PopScope(
       canPop: !mustConfirmBackup,
@@ -120,7 +115,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
           child: SafeArea(
             child: Center(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.all(AppSpacing.xl),
+                padding: EdgeInsets.symmetric(
+                  horizontal: AppSpacing.xl,
+                  vertical: isCompactHeight ? AppSpacing.md : AppSpacing.xl,
+                ),
                 child: ConstrainedBox(
                   constraints:
                       const BoxConstraints(maxWidth: AppSizes.maxFormWidth),
@@ -142,11 +140,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             key: const ValueKey('form_step'),
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const LockboxBrandMark(
+                              LockboxBrandMark(
                                 icon: Icons.person_add_alt_1_rounded,
-                                size: 76,
+                                size: isCompactHeight ? 58 : 76,
                               ),
-                              const SizedBox(height: AppSpacing.md),
+                              SizedBox(
+                                height:
+                                    isCompactHeight ? AppSpacing.sm : AppSpacing.md,
+                              ),
                               Text(
                                 'Tus claves se generan únicamente en este dispositivo. Nadie más puede leer tu bóveda.',
                                 textAlign: TextAlign.center,
@@ -154,9 +155,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   color: colors.textSecondary,
                                 ),
                               ),
-                              const SizedBox(height: AppSpacing.lg),
+                              SizedBox(
+                                height:
+                                    isCompactHeight ? AppSpacing.md : AppSpacing.lg,
+                              ),
                               LockboxSectionCard(
-                                padding: const EdgeInsets.all(AppSpacing.lg),
+                                padding: EdgeInsets.all(
+                                  isCompactHeight ? AppSpacing.md : AppSpacing.lg,
+                                ),
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
@@ -195,8 +201,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                         ),
                                       ),
                                     ),
-                                    PasswordStrengthIndicator(
-                                      password: _passwordController.text,
+                                    ValueListenableBuilder<TextEditingValue>(
+                                      valueListenable: _passwordController,
+                                      builder: (context, passValue, _) =>
+                                          PasswordStrengthIndicator(
+                                        password: passValue.text,
+                                      ),
                                     ),
                                     const SizedBox(height: AppSpacing.md),
                                     TextField(

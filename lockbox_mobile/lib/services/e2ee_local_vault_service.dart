@@ -11,6 +11,7 @@ library e2ee_local_vault_service;
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -100,6 +101,93 @@ void _ensureSqliteInitialized() {
 
 String _utcNowIso() {
   return DateTime.now().toUtc().toIso8601String();
+}
+
+Future<Map<String, Object?>> _decryptRowsBatchIsolate(
+  List<Map<String, Object?>> rawRows,
+  Uint8List vekBytes,
+  List<String> uidCandidates,
+) async {
+  final items = <Map<String, dynamic>>[];
+  final repairs = <Map<String, Object>>[];
+
+  for (final row in rawRows) {
+    final itemId = row['id'] as String;
+    final version = row['version'] as int;
+    final nonce = _hexToBytes(row['nonce'] as String);
+    final ciphertext = _hexToBytes(row['ciphertext'] as String);
+
+    Map<String, String>? decrypted;
+    AuthenticationException? lastErr;
+
+    for (final uid in uidCandidates) {
+      try {
+        decrypted = await decryptVaultRecord(
+          ciphertext,
+          nonce,
+          vekBytes,
+          uid,
+          itemId,
+          version,
+        );
+        break;
+      } on AuthenticationException catch (e) {
+        lastErr = e;
+      }
+    }
+
+    int effectiveVersion = version;
+    if (decrypted == null) {
+      for (int vCand = 1; vCand <= 64; vCand++) {
+        if (vCand == version) continue;
+        for (final uid in uidCandidates) {
+          try {
+            decrypted = await decryptVaultRecord(
+              ciphertext,
+              nonce,
+              vekBytes,
+              uid,
+              itemId,
+              vCand,
+            );
+            effectiveVersion = vCand;
+            repairs.add({'id': itemId, 'version': vCand});
+            break;
+          } on AuthenticationException {
+            continue;
+          }
+        }
+        if (decrypted != null) break;
+      }
+    }
+
+    if (decrypted == null) {
+      return {
+        'error':
+            'Corrupción en registro $itemId: ${lastErr ?? AuthenticationException('Fallo de autenticación AES-GCM')}',
+      };
+    }
+
+    final syncStatus = row['sync_status'] as String;
+    final baseVersion = (syncStatus == 'SYNCED' && effectiveVersion != version)
+        ? effectiveVersion
+        : row['base_version'] as int;
+
+    items.add({
+      'id': itemId,
+      'usuario_id': row['usuario_id'] as String,
+      'version': effectiveVersion,
+      'base_version': baseVersion,
+      'sync_status': syncStatus,
+      'last_mutation_id': row['last_mutation_id'] as String,
+      'server_seq': row['server_seq'] as int,
+      'updated_at': row['updated_at'] as String,
+      'deleted_at': row['deleted_at'] as String?,
+      ...decrypted,
+    });
+  }
+
+  return {'items': items, 'repairs': repairs};
 }
 
 // ============================================================================
@@ -1243,6 +1331,7 @@ class E2EELocalVaultService {
 
   Future<List<Map<String, dynamic>>> listCredentials({
     bool includeDeleted = false,
+    bool useIsolate = true,
   }) async {
     final vek = _ensureUnlocked();
     String query = 'SELECT * FROM local_vault_items WHERE usuario_id = ?';
@@ -1252,42 +1341,68 @@ class E2EELocalVaultService {
     query += ' ORDER BY updated_at DESC';
 
     final rows = _db.select(query, [_usuarioId]);
-    final items = <Map<String, dynamic>>[];
+    if (rows.isEmpty) return [];
 
-    for (final row in rows) {
-      final nonce = _hexToBytes(row['nonce'] as String);
-      final ciphertext = _hexToBytes(row['ciphertext'] as String);
-      final version = row['version'] as int;
-      final itemId = row['id'] as String;
+    final rawRows = <Map<String, Object?>>[
+      for (final row in rows)
+        {
+          'id': row['id'] as String,
+          'usuario_id': row['usuario_id'] as String,
+          'version': row['version'] as int,
+          'base_version': row['base_version'] as int,
+          'sync_status': row['sync_status'] as String,
+          'last_mutation_id': row['last_mutation_id'] as String,
+          'server_seq': row['server_seq'] as int,
+          'updated_at': row['updated_at'] as String,
+          'deleted_at': row['deleted_at'] as String?,
+          'nonce': row['nonce'] as String,
+          'ciphertext': row['ciphertext'] as String,
+        },
+    ];
 
-      Map<String, String> decrypted;
-      try {
-        decrypted = await _decryptItem(
-          ciphertext: ciphertext,
-          nonce: nonce,
-          vek: vek,
-          itemId: itemId,
-          version: version,
-        );
-      } on AuthenticationException catch (e) {
-        throw VaultIntegrityException('Corrupción en registro $itemId: $e');
-      }
+    final candidates = <String>[
+      _usuarioId!,
+      if (_username != null &&
+          _username!.isNotEmpty &&
+          _username != _usuarioId)
+        _username!,
+    ];
+    final vekBytes = Uint8List.fromList(vek);
 
-      items.add({
-        'id': row['id'] as String,
-        'usuario_id': row['usuario_id'] as String,
-        'version': row['version'] as int,
-        'base_version': row['base_version'] as int,
-        'sync_status': row['sync_status'] as String,
-        'last_mutation_id': row['last_mutation_id'] as String,
-        'server_seq': row['server_seq'] as int,
-        'updated_at': row['updated_at'] as String,
-        'deleted_at': row['deleted_at'] as String?,
-        ...decrypted,
-      });
+    final Map<String, Object?> result;
+    if (useIsolate && rawRows.length >= 4) {
+      result = await Isolate.run(
+        () => _decryptRowsBatchIsolate(rawRows, vekBytes, candidates),
+      );
+    } else {
+      result = await _decryptRowsBatchIsolate(rawRows, vekBytes, candidates);
     }
 
-    return items;
+    final repairs =
+        (result['repairs'] as List?)?.cast<Map<String, Object>>() ?? const [];
+    for (final repair in repairs) {
+      final vCand = repair['version'] as int;
+      final itemId = repair['id'] as String;
+      _db.execute(
+        '''
+        UPDATE local_vault_items
+        SET version = ?,
+            base_version = CASE WHEN sync_status = 'SYNCED' THEN ? ELSE base_version END
+        WHERE id = ? AND usuario_id = ?
+        ''',
+        [vCand, vCand, itemId, _usuarioId],
+      );
+    }
+
+    final error = result['error'] as String?;
+    if (error != null) {
+      throw VaultIntegrityException(error);
+    }
+
+    final rawItems = result['items'] as List<dynamic>? ?? const [];
+    return rawItems
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList();
   }
 
   Future<List<Map<String, dynamic>>> searchCredentials(

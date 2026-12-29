@@ -21,15 +21,18 @@ class NordicAtmosphericBackdrop extends StatelessWidget {
       children: [
         Positioned.fill(
           child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: const Alignment(0, -0.78),
-                  radius: 1.05,
-                  colors: [
-                    colors.atmosphereGlow.withValues(alpha: isDark ? 0.55 : 0.72),
-                    colors.background.withValues(alpha: 0.0),
-                  ],
+            child: RepaintBoundary(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    center: const Alignment(0, -0.78),
+                    radius: 1.05,
+                    colors: [
+                      colors.atmosphereGlow
+                          .withValues(alpha: isDark ? 0.55 : 0.72),
+                      colors.background.withValues(alpha: 0.0),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -65,20 +68,22 @@ class LockboxBrandMark extends StatelessWidget {
 
     return Semantics(
       excludeSemantics: true,
-      child: SizedBox(
-        width: size,
-        height: size,
-        child: CustomPaint(
-          painter: _NordicVaultEmblemPainter(
-            accent: fg,
-            container: bg,
-            isDark: context.isDarkTheme,
-          ),
-          child: Center(
-            child: Icon(
-              icon,
-              size: size * 0.36,
-              color: fg,
+      child: RepaintBoundary(
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: CustomPaint(
+            painter: _NordicVaultEmblemPainter(
+              accent: fg,
+              container: bg,
+              isDark: context.isDarkTheme,
+            ),
+            child: Center(
+              child: Icon(
+                icon,
+                size: size * 0.36,
+                color: fg,
+              ),
             ),
           ),
         ),

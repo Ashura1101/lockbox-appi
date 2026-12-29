@@ -134,11 +134,39 @@ bool Win32Window::Create(const std::wstring& title,
   UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
   double scale_factor = dpi / 96.0;
 
+  int width = Scale(size.width, scale_factor);
+  int height = Scale(size.height, scale_factor);
+  int pos_x = Scale(origin.x, scale_factor);
+  int pos_y = Scale(origin.y, scale_factor);
+
+  MONITORINFO monitor_info{};
+  monitor_info.cbSize = sizeof(MONITORINFO);
+  if (GetMonitorInfo(monitor, &monitor_info)) {
+    const int work_width =
+        monitor_info.rcWork.right - monitor_info.rcWork.left;
+    const int work_height =
+        monitor_info.rcWork.bottom - monitor_info.rcWork.top;
+    const int max_width = static_cast<int>(work_width * 0.92);
+    const int max_height = static_cast<int>(work_height * 0.90);
+    if (max_width > 0 && width > max_width) {
+      width = max_width;
+    }
+    if (max_height > 0 && height > max_height) {
+      height = max_height;
+    }
+    pos_x = monitor_info.rcWork.left + (work_width - width) / 2;
+    pos_y = monitor_info.rcWork.top + (work_height - height) / 2;
+    if (pos_x < monitor_info.rcWork.left) {
+      pos_x = monitor_info.rcWork.left;
+    }
+    if (pos_y < monitor_info.rcWork.top) {
+      pos_y = monitor_info.rcWork.top;
+    }
+  }
+
   HWND window = CreateWindow(
-      window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
-      Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),
-      Scale(size.width, scale_factor), Scale(size.height, scale_factor),
-      nullptr, nullptr, GetModuleHandle(nullptr), this);
+      window_class, title.c_str(), WS_OVERLAPPEDWINDOW, pos_x, pos_y, width,
+      height, nullptr, nullptr, GetModuleHandle(nullptr), this);
 
   if (!window) {
     return false;
@@ -207,6 +235,32 @@ Win32Window::MessageHandler(HWND hwnd,
       return 0;
     }
 
+    case WM_GETMINMAXINFO: {
+      auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
+      HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+      UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
+      double scale_factor = dpi / 96.0;
+      LONG min_w = static_cast<LONG>(Scale(min_size_.width, scale_factor));
+      LONG min_h = static_cast<LONG>(Scale(min_size_.height, scale_factor));
+      MONITORINFO monitor_info{};
+      monitor_info.cbSize = sizeof(MONITORINFO);
+      if (GetMonitorInfo(monitor, &monitor_info)) {
+        const LONG work_w =
+            monitor_info.rcWork.right - monitor_info.rcWork.left;
+        const LONG work_h =
+            monitor_info.rcWork.bottom - monitor_info.rcWork.top;
+        if (work_w > 0 && min_w > work_w) {
+          min_w = work_w;
+        }
+        if (work_h > 0 && min_h > work_h) {
+          min_h = work_h;
+        }
+      }
+      info->ptMinTrackSize.x = min_w;
+      info->ptMinTrackSize.y = min_h;
+      return 0;
+    }
+
     case WM_ACTIVATE:
       if (child_content_ != nullptr) {
         SetFocus(child_content_);
@@ -261,6 +315,10 @@ HWND Win32Window::GetHandle() {
 
 void Win32Window::SetQuitOnClose(bool quit_on_close) {
   quit_on_close_ = quit_on_close;
+}
+
+void Win32Window::SetMinSize(const Size& min_size) {
+  min_size_ = min_size;
 }
 
 bool Win32Window::OnCreate() {
